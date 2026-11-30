@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Error {{ code }} — Intervia{% endblock %}
+{% block crumb %}Error{% endblock %}
+{% block content %}
+<div class="empty error-page">
+  <div class="empty-mark">!</div>
+  <h4>Something needs attention ({{ code }})</h4>
+  <p>{{ message }}</p>
+  <div class="page-actions justify-center mt-0">
+    <a class="btn btn-primary" href="{{ url_for('dashboard.index') if current_user.is_authenticated else '/' }}">Return to dashboard</a>
+    <a class="btn btn-secondary" href="javascript:history.back()">Go back</a>
+  </div>
+</div>
+{% endblock %}

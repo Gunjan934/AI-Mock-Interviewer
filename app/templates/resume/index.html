@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% import "components/macros.html" as ui %}
+{% block title %}Resume — Intervia{% endblock %}
+{% block crumb %}Resume{% endblock %}
+{% block head %}<link href="{{ url_for('static', filename='css/pages/interview.css') }}" rel="stylesheet">{% endblock %}
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">Resume</h1>
+  <p class="page-sub">Upload a PDF resume, review extracted information, and use it to support resume-based interviews and profile matching.</p>
+</div>
+
+<div class="steps" aria-label="Resume workflow">
+  <div class="step {% if resumes %}done{% else %}now{% endif %}">1. Upload PDF</div>
+  <div class="step {% if resumes %}done{% endif %}">2. Extract information</div>
+  <div class="step {% if resumes %}now{% endif %}">3. Review and confirm</div>
+</div>
+
+<form id="resume-upload" method="post" enctype="multipart/form-data" class="panel panel-pad">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="upload-zone">
+    <div class="empty-mark" aria-hidden="true">{{ ui.icon('doc', 'ico') }}</div>
+    <p><strong>Upload your resume (PDF)</strong><br><span class="form-text">PDF only · maximum 5 MB · <span class="file-hint">No file selected</span></span></p>
+    <div class="upload-field">
+      <label class="form-label" for="resume-file">Resume file</label>
+      <input class="form-control" id="resume-file" type="file" name="resume" accept=".pdf,application/pdf" required aria-label="Resume PDF file">
+    </div>
+  </div>
+  <div class="page-actions">
+    <button class="btn btn-primary" type="submit">Upload and extract</button>
+  </div>
+</form>
+
+<h3 class="section-title section-spaced">Your resumes</h3>
+{% if resumes %}
+<div class="panel panel-pad list-flat">
+{% for r in resumes %}
+  <div class="list-row">
+    <div class="avatar-dot" aria-hidden="true">{{ ui.icon('doc', 'ico') }}</div>
+    <div class="flex-1 minw-0">
+      <strong>{{ r.filename }}</strong><br>
+      <small>{{ r.created_at.date() }} · {{ (r.file_size / 1024)|round(1) }} KB</small>
+      {% if r.status == "failed" %}<br><small><a href="{{ url_for('resume.review', resume_id=r.id) }}">Extraction may be incomplete — review and fill in details manually</a></small>{% endif %}
+    </div>
+    <div>{{ ui.status_pill(r.status) }}</div>
+    <a class="btn btn-sm btn-outline-primary" href="{{ url_for('resume.recommend', resume_id=r.id) }}">Find jobs</a>
+    <a class="btn btn-sm btn-outline-primary" href="{{ url_for('resume.review', resume_id=r.id) }}">Review</a>
+  </div>
+{% endfor %}
+</div>
+{% else %}
+{{ ui.empty_state("▤", "No resume uploaded yet", "Upload a PDF resume to extract skills, education, and experience for review.", none, none) }}
+{% endif %}
+
+<h3 class="section-title section-spaced">Resume-Based Interview</h3>
+<div class="panel panel-pad">
+  <p class="rbi-summary">Test your knowledge of the skills, projects and experience presented in your resume.</p>
+  {% if resumes %}
+    {% for r in resumes %}
+      <div class="list-row">
+        <div class="flex-1 minw-0">
+          <strong>{{ r.filename }}</strong><br><small>Uploaded {{ r.created_at.date() }} · {{ ui.status_pill(r.status) }}</small>
+        </div>
+        <a class="btn btn-sm btn-primary" href="{{ url_for('resume.interview_setup', resume_id=r.id) }}">Start Resume-Based Interview</a>
+      </div>
+    {% endfor %}
+  {% else %}
+    <p class="report-meta">Upload a PDF resume first to start a resume-based interview.</p>
+    <a class="btn btn-primary" href="#resume-upload">Upload a resume</a>
+  {% endif %}
+</div>
+{% endblock %}

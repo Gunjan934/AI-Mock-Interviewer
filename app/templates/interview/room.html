@@ -1,0 +1,335 @@
+{% extends "base.html" %}
+{% block title %}Interview — Intervia{% endblock %}
+{% block crumb %}Practice Interview{% endblock %}
+{% block head %}
+<link href="{{ url_for('static', filename='css/pages/interview.css') }}" rel="stylesheet">
+<link href="{{ url_for('static', filename='css/pages/interview_camera.css') }}" rel="stylesheet">
+<meta name="csrf-token" content="{{ csrf_token() }}">
+{% endblock %}
+{% block content %}
+<div class="interview-shell room-shell" id="roomShell">
+
+  <div class="room-header">
+    <div>
+      <h1 class="page-title">{{ session.role }}</h1>
+      <p class="page-sub">{{ session.category|capitalize }} · {{ session.difficulty|capitalize }}
+        {% if session.ai_mode %}
+          · AI-generated
+          {% if session.ai_interview_type == "resume" %}· Resume-based{% elif session.ai_interview_type == "general" %}· General practice{% endif %}
+        {% else %}
+          · Standard question bank
+        {% endif %}
+      </p>
+    </div>
+    <div class="room-badges">
+      {% if session.ai_mode %}
+        {% if session.ai_interview_type == "resume" %}<span class="pill green">Resume-based interview</span>
+        {% elif session.ai_interview_type == "general" %}<span class="pill">General practice</span>
+        {% else %}<span class="pill">AI-powered interview</span>{% endif %}
+        {% if session.topic %}<span class="pill grey">Topic: {{ session.topic }}</span>{% endif %}
+      {% else %}
+        <span class="pill grey">Question bank</span>
+      {% endif %}
+      <span class="pill grey">{{ session.status|capitalize }}</span>
+    </div>
+  </div>
+
+  {# ---------------- Camera setup (before the interview begins) ---------------- #}
+  <section class="camera-setup panel panel-pad" id="cameraSetup" aria-label="Camera setup">
+    <div class="camera-setup-head">
+      <h2 class="section-title mb-0">Camera check</h2>
+      <span class="camera-status" id="cameraStatus" role="status" aria-live="polite" data-state="unknown">
+        <span class="camera-status-dot" aria-hidden="true"></span><span id="cameraStatusText">Camera not checked</span>
+      </span>
+    </div>
+    <p class="page-sub mt-2">
+      This interview can record your webcam for your own review. Nothing is recorded until you
+      explicitly start, and you stay in control. Scores are based only on your answers.
+    </p>
+
+    <div class="camera-setup-grid">
+      <div class="camera-preview-wrap">
+        <video id="cameraPreview" class="camera-preview" autoplay muted playsinline aria-label="Your live camera preview"></video>
+        <div class="camera-preview-placeholder" id="cameraPreviewPlaceholder" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+          <span>Camera preview appears here</span>
+        </div>
+      </div>
+      <div class="camera-setup-side">
+        <ol class="camera-steps">
+          <li>Click <strong>Enable camera</strong> and grant permission when your browser asks.</li>
+          <li>Check the live preview and run a quick camera test.</li>
+          <li>Read the notice below and choose to start.</li>
+        </ol>
+        <button type="button" class="btn btn-secondary" id="cameraEnableBtn">Enable camera</button>
+        <button type="button" class="btn btn-secondary" id="cameraTestBtn" disabled>Test camera</button>
+        <p class="form-text" id="cameraTestResult" role="status" aria-live="polite"></p>
+        <p class="camera-permission-help" id="cameraPermissionHelp" hidden></p>
+        <div class="camera-actions">
+          <button type="button" class="btn btn-secondary" id="cameraRetryBtn" hidden>Retry camera</button>
+          <button type="button" class="btn btn-ghost" id="cameraContinueWithoutBtn">Continue without camera</button>
+        </div>
+      </div>
+    </div>
+
+    {# Clear recording consent notice #}
+    <div class="camera-consent">
+      <h3 class="section-title">Recording consent</h3>
+      <p class="form-text mt-0">
+        If you start recording, your webcam video and microphone audio (where available) will be saved privately for this
+        session and shown back to you on your report and profile. Only you can access or delete it.
+        Intervia runs automated <strong>non-identifying</strong> checks on sampled video frames
+        (face visible / not visible, multiple faces, possible attention change) and records when you
+        leave this window. These are <strong>not proof of misconduct</strong>, cannot see other
+        devices or resources you use, and <strong>never change your interview scores</strong>.
+        No emotion or identity recognition is performed. Nothing is recorded before you click start. Your recording is kept privately until you delete it (from your report or profile); we do not share it, and deletion removes the video file.
+      </p>
+      <label class="camera-consent-check">
+        <input type="checkbox" id="cameraConsent" name="camera_consent">
+        <span>I consent to recording my webcam video and, if available, microphone audio for this interview and to the monitoring described above.</span>
+      </label>
+    </div>
+
+    <div class="camera-start-row">
+      <button type="button" class="btn btn-primary" id="cameraStartBtn" disabled>
+        Start interview &amp; begin recording
+      </button>
+      <span class="form-text" id="cameraGateHint">Grant camera permission and accept consent to start with recording. You can also continue without camera.</span>
+    </div>
+  </section>
+
+  {# ---------------- Recording indicator + screen sharing + notices ---------------- #}
+  <div class="room-statusbar" id="roomStatusbar">
+    <div class="recording-indicator" id="recordingIndicator" hidden role="status" aria-live="polite">
+      <span class="rec-dot" aria-hidden="true"></span>
+      <span class="rec-label" id="recLabel">Recording</span>
+      <span class="rec-time" id="recTime" aria-label="Elapsed recording time">00:00</span>
+      <span class="rec-state" id="recState"></span>
+    </div>
+
+    {# Separate optional screen sharing (explicit permission + separate consent) #}
+    <div class="screen-share" id="screenShare">
+      <button type="button" class="btn btn-ghost btn-sm" id="shareScreenBtn">Share Screen</button>
+      <span class="camera-status" id="screenStatus" data-state="idle"><span class="camera-status-dot" aria-hidden="true"></span><span id="screenStatusText">Not sharing</span></span>
+      <label class="screen-consent-check">
+        <input type="checkbox" id="screenConsent" name="screen_consent">
+        <span>Allow screen sharing (your browser will ask which screen/window/tab to share)</span>
+      </label>
+    </div>
+  </div>
+
+  {# Notice when candidate leaves the interview window #}
+  <div class="leave-notice" id="leaveNotice" hidden role="alert">
+    You left the interview window. This is recorded as a monitoring signal. Please return and continue.
+  </div>
+
+  {# Incomplete recording safe-recovery notice #}
+  <div class="incomplete-notice" id="incompleteNotice" hidden role="alert">
+    <span id="incompleteText">A previous recording for this session was not fully saved.</span>
+    <button type="button" class="btn btn-ghost btn-sm" id="recoverRecordingBtn">Recover partial recording</button>
+    <button type="button" class="btn btn-ghost btn-sm" id="dismissIncompleteBtn">Dismiss</button>
+  </div>
+
+  <div class="room-layout">
+    {# ---------------- Main: question + existing controls (unchanged workflow) ---------------- #}
+    <div class="room-main" id="interviewContent" hidden>
+    <p class="page-sub room-progress-line">
+      Question {{ current_main }} of {{ main_total }} · {{ main_answered }} answered{% if follow_up_count %} · {{ follow_up_count }} follow-up{{ "s" if follow_up_count != 1 else "" }}{% endif %}
+    </p>
+    <div class="q-progress" role="progressbar" aria-label="Interview progress" aria-valuenow="{{ progress }}" aria-valuemin="0" aria-valuemax="{{ total }}">
+      <i style="width: {{ (progress / total * 100 if total else 0)|round(1) }}%"></i>
+    </div>
+
+    {% if session.turns|selectattr("answer")|list %}
+    <section class="transcript" aria-label="Conversation so far">
+      <div class="transcript-title">Conversation so far <span class="form-text">— progress is saved after each answer.</span></div>
+      {% for t in session.turns %}
+        {% if t.answer %}
+        <div class="chat-item">
+          <div class="chat-q">
+            <span class="chat-tag">Interviewer{% if t.is_follow_up %} · follow-up{% endif %}</span>
+            <span>{{ t.question_text }}</span>
+            {% if t.source == "ai_generated" %}<span class="pill">AI</span>{% elif t.source == "follow_up" %}<span class="pill">Follow-up</span>{% elif t.source == "bank_fallback" %}<span class="pill grey">Bank</span>{% endif %}
+          </div>
+          <div class="chat-a">
+            <span class="chat-tag">You{% if t.answer.skipped %} · skipped{% endif %}</span>
+            {% if t.answer.skipped %}<em>Skipped.</em>{% else %}<span>{{ t.answer.answer_text }}</span>{% endif %}
+            {% if t.answer.evaluation %}<span class="chat-score">Score {{ t.answer.evaluation.overall }}/5</span>{% endif %}
+          </div>
+        </div>
+        {% endif %}
+      {% endfor %}
+    </section>
+    {% endif %}
+
+    {% if ai_error %}
+      <div class="panel panel-pad retry-panel" role="alert">
+        <h3>AI is temporarily unavailable</h3>
+        <p class="page-sub">{{ ai_error }}</p>
+        <p class="page-sub">Your last answer has been saved. You can retry generating the next question or finish the interview to review your report.</p>
+        <div class="interview-actions">
+          <a class="btn btn-primary" href="{{ url_for('interview.room', session_id=session.id) }}">Retry next question</a>
+          <form method="post" action="{{ url_for('interview.finish', session_id=session.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn btn-secondary" type="submit">Finish and view report</button>
+          </form>
+        </div>
+      </div>
+    {% elif session.status == "paused" %}
+      <div class="panel panel-pad paused-panel">
+        <h3>Interview paused</h3>
+        <p class="page-sub">Your progress is saved. Resume when you're ready to continue.</p>
+        <form method="post" action="{{ url_for('interview.resume', session_id=session.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn btn-primary" type="submit">Resume interview</button>
+        </form>
+      </div>
+    {% elif turn %}
+      {% set meta = turn.ai_metadata or {} %}
+      <div class="meta-row">
+        {% if turn.source == "ai_generated" %}<span class="pill">AI-generated question</span>
+        {% elif turn.source == "follow_up" %}<span class="pill">Follow-up question</span>
+        {% elif turn.source == "bank_fallback" %}<span class="pill grey">Question bank</span>{% endif %}
+        {% if meta.get("category") %}<span class="pill grey">{{ meta.get("category")|capitalize }}</span>{% endif %}
+        {% if meta.get("question_type") %}<span class="pill grey">{{ meta.get("question_type")|replace("_", " ")|capitalize }}</span>{% endif %}
+        {% if meta.get("skill") %}<span class="pill grey">{{ meta.get("skill") }}</span>{% endif %}
+      </div>
+
+      <div class="q-card">
+        <div class="q-num">Question {{ current_main }}{% if turn.is_follow_up %} · follow-up{% endif %}</div>
+        <p class="q-text">{{ turn.question_text }}</p>
+      </div>
+
+      {% set ns = namespace(last=None) %}
+      {% for t in session.turns|reverse %}
+        {% if ns.last is none and t.answer and t.answer.evaluation and not t.answer.skipped %}
+          {% set ns.last = t %}
+        {% endif %}
+      {% endfor %}
+      {% if ns.last %}
+        <div class="last-score" aria-live="polite"><strong>Previous answer score:</strong> {{ ns.last.answer.evaluation.overall }} / 5 <span class="text-muted">— {{ ns.last.answer.evaluation.improvements }}</span></div>
+      {% endif %}
+
+      <form method="post" action="{{ url_for('interview.answer', session_id=session.id) }}" class="a-card" id="answerForm">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="turn_id" value="{{ turn.id }}">
+        <input type="hidden" name="idempotency_key" value="{{ range(1,999999)|random }}">
+        <label class="form-label" for="answer">Your answer</label>
+        <textarea class="form-control" id="answer" rows="7" name="answer_text" placeholder="Speak or type your answer. Structure your response clearly. Include relevant context, your reasoning or actions, and outcomes or examples where appropriate." required></textarea>
+        <div class="answer-status-row">
+          <button type="button" class="btn btn-ghost btn-sm" id="voiceAnswerBtn" aria-pressed="false">Speak answer</button>
+          <span class="answer-status" id="answerStatus">Answer not submitted</span>
+        </div>
+        <div class="interview-actions">
+          <button class="btn btn-primary" type="submit" id="submitAnswer">Submit answer</button>
+        </div>
+        <div id="aiLoading" hidden class="form-text" role="status" aria-live="polite"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Submitting and processing your response…</div>
+        <div class="form-text mt-2">After submission, your answer is evaluated and the session continues with the next question or a follow-up when applicable.</div>
+      </form>
+
+      <div class="interview-actions">
+        <form method="post" action="{{ url_for('interview.skip', session_id=session.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-ghost btn-sm" type="submit">Skip question</button></form>
+        <form method="post" action="{{ url_for('interview.pause', session_id=session.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-ghost btn-sm" type="submit">Pause interview</button></form>
+        <form method="post" action="{{ url_for('interview.end', session_id=session.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-ghost btn-sm" type="submit" onclick="return confirm('End this interview now? You can still review your report.')">End interview</button></form>
+      </div>
+    {% endif %}
+    </div>
+
+    {# ---------------- Side: camera + transcript + monitoring ---------------- #}
+    <aside class="room-side" aria-label="Camera, transcript and monitoring">
+      <div class="panel panel-pad camera-panel" id="cameraPanel" hidden>
+        <div class="camera-panel-head">
+          <span class="camera-status" id="cameraPanelStatus" data-state="connected"><span class="camera-status-dot" aria-hidden="true"></span><span>Camera</span></span>
+        </div>
+        <video id="cameraPreviewActive" class="camera-preview camera-preview-active" autoplay muted playsinline aria-label="Your live camera"></video>
+        <video id="screenPreview" class="camera-preview camera-preview-screen" autoplay muted playsinline aria-label="Screen sharing preview" hidden></video>
+      </div>
+
+      <div class="panel panel-pad transcript-panel">
+        <h4 class="section-title mb-0">Transcript</h4>
+        <div class="transcription-status" id="transcriptionStatus" data-state="pending" role="status" aria-live="polite">
+          <span id="transcriptionStatusText">Transcription ready</span>
+        </div>
+        <div class="mic-status" id="micStatus" data-state="unknown"><span class="camera-status-dot" aria-hidden="true"></span><span id="micStatusText">Microphone</span></div>
+        <p class="live-transcript" id="liveTranscript" aria-live="polite">Speak to see your transcript appear here, or type your answer.</p>
+        <label class="form-label" for="finalTranscript">Final answer text</label>
+        <textarea class="form-control" id="finalTranscript" rows="4" placeholder="Your transcribed answer appears here; review your recorded answer above."></textarea>
+        <p class="form-text">Transcription may vary. You can review/edit your answer; your original recording is kept.</p>
+      </div>
+
+      <div class="panel panel-pad monitoring-panel" aria-label="Monitoring">
+        <h4 class="section-title mb-0">Monitoring</h4>
+        <ul class="monitoring-list">
+          <li>Camera: <span id="monCamera">—</span></li>
+          <li>Microphone: <span id="monMic">—</span></li>
+          <li>Screen sharing: <span id="monScreen">not sharing</span></li>
+          <li>This session: <span id="monSession">leaving this window is recorded as a signal, not proof of misconduct</span></li>
+        </ul>
+        <p class="form-text mt-1">Automated signals only; never proof of cheating and never affect scores.</p>
+      </div>
+    </aside>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+window.INTERVIA_CAMERA = {
+  sessionId: {{ session.id|tojson }},
+  csrfToken: {{ csrf_token()|tojson }},
+  paused: {{ (session.status == 'paused')|tojson }},
+  urls: {
+    start: {{ url_for('interview.recording_start', session_id=session.id)|tojson }},
+    chunk: {{ url_for('interview.recording_chunk', recording_id=0)|tojson }},
+    events: {{ url_for('interview.recording_events', recording_id=0)|tojson }},
+    complete: {{ url_for('interview.recording_complete', recording_id=0)|tojson }},
+    incomplete: {{ url_for('interview.recording_incomplete', recording_id=0)|tojson }},
+    recover: {{ url_for('interview.recording_recover', recording_id=0)|tojson }},
+    active: {{ url_for('interview.recording_active', session_id=session.id)|tojson }},
+    report: {{ url_for('interview.report', session_id=session.id)|tojson }},
+    transcript: {{ url_for('interview.transcript_save', session_id=session.id)|tojson }},
+    transcripts: {{ url_for('interview.transcripts_list', session_id=session.id)|tojson }},
+    screenBase: {{ (url_for('interview.screen_start', session_id=session.id).rsplit('/', 1)[0])|tojson }},
+    screenEventT: {{ url_for('interview.screen_event', screen_id=0)|tojson }},
+    screenChunkT: {{ url_for('interview.screen_chunk', screen_id=0)|tojson }},
+    screenStoppedT: {{ url_for('interview.screen_stopped', screen_id=0)|tojson }},
+    screenCompleteT: {{ url_for('interview.screen_complete', screen_id=0)|tojson }}
+  },
+  chunkSeconds: {{ (config.RECORDING_CHUNK_SECONDS or 5)|tojson }},
+  chunkMaxBytes: {{ ((config.RECORDING_CHUNK_MAX_MB or 4) * 1024 * 1024)|tojson }}
+};
+</script>
+<script>
+/* Answer-form persistence + submit affordance. Behavior preserved; exposed
+   as window.initAnswerForm so it can re-run after an in-place update. */
+window.initAnswerForm = function () {
+  var form = document.getElementById("answerForm");
+  if (!form || form.getAttribute("data-init") === "1") return;
+  form.setAttribute("data-init", "1");
+  var textarea = document.getElementById("answer");
+  var turnInput = form.querySelector('input[name="turn_id"]');
+  var key = turnInput ? ("intervia_answer_" + turnInput.value) : null;
+  if (key && textarea) {
+    try {
+      var saved = window.localStorage.getItem(key);
+      if (saved && !textarea.value) textarea.value = saved;
+      textarea.addEventListener("input", function () {
+        try { window.localStorage.setItem(key, textarea.value); } catch (e) {}
+      });
+      form.addEventListener("submit", function () {
+        try { window.localStorage.removeItem(key); } catch (e) {}
+      });
+    } catch (e) {}
+  }
+  form.addEventListener("submit", function () {
+    var btn = document.getElementById("submitAnswer");
+    var loading = document.getElementById("aiLoading");
+    if (btn) { btn.disabled = true; btn.textContent = "Submitting…"; }
+    if (loading) loading.hidden = false;
+  });
+};
+window.initAnswerForm();
+</script>
+<script src="{{ url_for('static', filename='js/interview_camera.js') }}"></script>
+<script src="{{ url_for('static', filename='js/interview_transcription.js') }}"></script>
+<script src="{{ url_for('static', filename='js/interview_screen_share.js') }}"></script>
+{% endblock %}

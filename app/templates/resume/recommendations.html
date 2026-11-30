@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Job recommendations — Intervia{% endblock %}
+{% block crumb %}Resume{% endblock %}
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">Job recommendations</h1>
+  <p class="page-sub">Resume: <strong>{{ resume.filename }}</strong> · Generated from the indexed job descriptions that match your skills.</p>
+</div>
+
+{% if result.get('error') %}
+<div class="panel panel-pad">
+  <h3 class="section-title">Job recommendations unavailable</h3>
+  <p class="page-sub">{{ result.error }}</p>
+  <div class="page-actions">
+    <a class="btn btn-secondary" href="{{ url_for('jd.index') }}">Add job descriptions to the index</a>
+  </div>
+</div>
+{% endif %}
+
+{% if result and result.get('candidate_summary') %}
+<div class="panel panel-pad mb-3">
+  <h3 class="section-title">Candidate summary</h3>
+  <p class="mb-0">{{ result.candidate_summary }}</p>
+</div>
+{% endif %}
+
+{% if result.recommendations %}
+{% for rec in result.recommendations %}
+<div class="panel panel-pad rec-card">
+  <div class="list-row">
+    <div class="flex-1 minw-0">
+      <strong>{{ rec.job_title or "Untitled job" }}</strong>
+      {% if rec.company %}<br><small class="text-muted">{{ rec.company }}</small>{% endif %}
+    </div>
+  </div>
+  {% if rec.match_explanation %}<p class="rec-text">{{ rec.match_explanation }}</p>{% endif %}
+  {% if rec.matching_skills %}<div class="meta-row"><span class="rec-label">Matching skills:</span>{% for s in rec.matching_skills %}<span class="pill green">{{ s }}</span>{% endfor %}</div>{% endif %}
+  {% if rec.missing_skills %}<div class="meta-row rec-gap"><span class="rec-label">Missing skills:</span>{% for s in rec.missing_skills %}<span class="pill red">{{ s }}</span>{% endfor %}</div>{% endif %}
+  {% if rec.experience_compatibility %}<p class="rec-text text-muted"><strong>Experience:</strong> {{ rec.experience_compatibility }}</p>{% endif %}
+  {% if rec.suggested_preparation %}<p class="rec-text"><strong>Preparation:</strong> {% for s in rec.suggested_preparation %}<span class="pill grey">{{ s }}</span>{% endfor %}</p>{% endif %}
+</div>
+{% endfor %}
+{% else %}
+<div class="panel panel-pad">
+  <h3 class="section-title">No suitable jobs found</h3>
+  <p class="page-sub">No indexed job descriptions matched your resume closely enough. Add or index job descriptions in the Job Match section, then try again.</p>
+</div>
+{% endif %}
+
+{% if result.suggested_learning_actions %}
+<div class="panel panel-pad rec-card">
+  <h3 class="section-title">Suggested learning actions</h3>
+  <ul class="report-list">{% for a in result.suggested_learning_actions %}<li>{{ a }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+{% if result.sources %}
+<div class="panel panel-pad list-flat rec-card">
+  <h3 class="section-title">Retrieval sources</h3>
+  <div class="meta-row">
+    {% for s in result.sources %}<span class="pill grey">{{ s.job_title or ("Job #" ~ s.job_id) }}{% if s.company %} · {{ s.company }}{% endif %}</span>{% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<div class="page-actions">
+  <a class="btn btn-secondary" href="{{ url_for('resume.index') }}">Back to resumes</a>
+  <a class="btn btn-outline-primary" href="{{ url_for('jd.index') }}">Add job descriptions to the index</a>
+</div>
+{% endblock %}

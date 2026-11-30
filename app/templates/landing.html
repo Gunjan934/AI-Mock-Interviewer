@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Intervia — Prepare for your next interview</title>
+  <meta name="description" content="Intervia helps candidates practice realistic interviews, evaluate answers, and track progress with clear feedback.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23172B4D'/%3E%3Crect x='8' y='9' width='16' height='3' rx='1.5' fill='%23FFFFFF'/%3E%3Crect x='8' y='15' width='11' height='3' rx='1.5' fill='%23C9D8E8'/%3E%3Crect x='8' y='21' width='7' height='3' rx='1.5' fill='%23EDF3F8'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="{{ url_for('static', filename='css/pages/landing.css') }}" rel="stylesheet">
+</head>
+<body class="landing">
+<header class="land-nav">
+  <div class="land-nav-inner">
+    <a class="land-brand" href="/" aria-label="Intervia home">
+      <svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#172B4D"/><rect x="8" y="9" width="16" height="3" rx="1.5" fill="#FFFFFF"/><rect x="8" y="15" width="11" height="3" rx="1.5" fill="#C9D8E8"/><rect x="8" y="21" width="7" height="3" rx="1.5" fill="#EDF3F8"/></svg>
+      Intervia
+    </a>
+    <nav class="land-links" aria-label="Sections">
+      <a href="#features">Features</a>
+      <a href="#how">How it works</a>
+    </nav>
+    <div class="land-actions">
+      <a class="land-signin" href="{{ url_for('auth.login') }}">Sign in</a>
+      <a class="btn btn-sm btn-primary" href="{{ url_for('auth.register') }}">Get started</a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="land-hero">
+    <div>
+      <p class="eyebrow">AI mock interviewer platform</p>
+      <h1>Prepare for interviews with clarity and confidence.</h1>
+      <p class="lede">Practice role-specific interviews, receive structured feedback on your answers, and track progress over time in a focused, professional workspace.</p>
+      <div class="hero-cta">
+        <a class="btn btn-primary" href="{{ url_for('auth.register') }}">Get started</a>
+        <a class="btn btn-outline" href="{{ url_for('auth.login') }}">Sign in</a>
+      </div>
+    </div>
+    <div class="hero-card" aria-label="Platform highlights">
+      <h3>What you can do</h3>
+      <ul class="hero-list">
+        <li><strong>Practice by role and mode</strong><br>Run resume-based or general interview sessions with clear, step-by-step flow.</li>
+        <li><strong>Get actionable feedback</strong><br>Review scores, strengths, missing concepts, and improvement guidance after each session.</li>
+        <li><strong>Track readiness</strong><br>Monitor interview history, reports, resume status, and job-match preparation in one place.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="land-section" id="features">
+    <div class="section-head">
+      <p class="sec-label">Features</p>
+      <h2>Built for focused interview preparation</h2>
+      <p>Everything needed to move from preparation to practice to measurable improvement.</p>
+    </div>
+    <div class="feature-grid">
+      <article class="feature-card">
+        <h3>Structured interview sessions</h3>
+        <p>Configure role, difficulty, and interview mode, then practice one question at a time with a consistent workflow.</p>
+      </article>
+      <article class="feature-card">
+        <h3>Resume and job alignment</h3>
+        <p>Upload your resume, manage job descriptions, and prepare with context that reflects your target opportunities.</p>
+      </article>
+      <article class="feature-card">
+        <h3>Clear evaluation reports</h3>
+        <p>Understand answer quality through rubric-based scoring, strengths, gaps, and evidence-backed feedback when available.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="land-strip" id="how">
+    <p class="sec-label">How it works</p>
+    <div class="trio">
+      <div class="trio-item">
+        <div class="step-num">Step 1</div>
+        <h3>Set up your profile</h3>
+        <p>Add your profile, upload a resume, and optionally include a target job description.</p>
+      </div>
+      <div class="trio-item">
+        <div class="step-num">Step 2</div>
+        <h3>Practice interviews</h3>
+        <p>Choose resume-based or general practice and answer questions in a guided interview workspace.</p>
+      </div>
+      <div class="trio-item">
+        <div class="step-num">Step 3</div>
+        <h3>Review and improve</h3>
+        <p>Use reports and history to identify patterns, close gaps, and improve with each session.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="land-section">
+    <div class="cta-band">
+      <div>
+        <h2>Start practicing with a professional interview workspace</h2>
+        <p>Create an account to begin your first session and track your progress.</p>
+      </div>
+      <div>
+        <a class="btn btn-primary" href="{{ url_for('auth.register') }}">Create account</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="land-footer">
+  <div class="land-footer-inner">
+    <div><strong>Intervia</strong><br><span>Professional interview preparation platform</span></div>
+    <span class="copy">© 2026 Intervia</span>
+  </div>
+</footer>
+</body>
+</html>

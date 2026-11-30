@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Edit profile — Intervia{% endblock %}
+{% block crumb %}My Profile{% endblock %}
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">Edit profile</h1>
+  <p class="page-sub">Keep your profile up to date to improve interview personalization and job matching.</p>
+</div>
+
+<form method="post" class="panel panel-pad form-narrow">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+  <h3 class="section-title">Personal information</h3>
+  <div class="row">
+    <div class="col-md-6 mb-3">
+      <label class="form-label" for="fn">Full name</label>
+      <input class="form-control" id="fn" name="full_name" value="{{ profile.full_name }}" placeholder="Your full name">
+    </div>
+    <div class="col-md-6 mb-3">
+      <label class="form-label" for="ph">Phone</label>
+      <input class="form-control" id="ph" name="phone" value="{{ profile.phone }}" placeholder="+1 555 000 0000">
+    </div>
+  </div>
+
+  <h3 class="section-title mt-3">Education and experience</h3>
+  <div class="mb-3">
+    <label class="form-label" for="ed">Education</label>
+    <textarea class="form-control" id="ed" name="education" rows="3" placeholder="Degree, institution, graduation year">{{ profile.education }}</textarea>
+  </div>
+  <div class="row">
+    <div class="col-md-4 mb-3">
+      <label class="form-label" for="ey">Experience (years)</label>
+      <input class="form-control" id="ey" type="number" step="0.5" min="0" name="experience_years" value="{{ profile.experience_years }}">
+    </div>
+    <div class="col-md-8 mb-3">
+      <label class="form-label" for="et">Experience summary</label>
+      <textarea class="form-control" id="et" name="experience_text" rows="3" placeholder="Brief summary of relevant experience">{{ profile.experience_text }}</textarea>
+    </div>
+  </div>
+
+  <div class="mb-3">
+    <label class="form-label" for="sk">Skills <span class="form-text">(comma separated)</span></label>
+    <input class="form-control" id="sk" name="skills" value="{{ (profile.skills or [])|join(', ') }}" placeholder="Python, Flask, SQL, communication">
+  </div>
+  <div class="mb-3">
+    <label class="form-label" for="pr">Projects</label>
+    <textarea class="form-control" id="pr" name="projects" rows="3" placeholder="Notable projects and outcomes">{{ profile.projects }}</textarea>
+  </div>
+  <div class="mb-3">
+    <label class="form-label" for="ce">Certifications</label>
+    <textarea class="form-control" id="ce" name="certifications" rows="2" placeholder="Certifications or relevant training">{{ profile.certifications }}</textarea>
+  </div>
+
+  <h3 class="section-title mt-3">Preferences</h3>
+  <div class="row">
+    <div class="col-md-4 mb-3">
+      <label class="form-label" for="pr2">Preferred role</label>
+      <input class="form-control" id="pr2" name="preferred_role" value="{{ profile.preferred_role }}" placeholder="e.g. Backend Developer">
+    </div>
+    <div class="col-md-3 mb-3">
+      <label class="form-label" for="ind">Industry</label>
+      <input class="form-control" id="ind" name="industry" value="{{ profile.industry }}">
+    </div>
+    <div class="col-md-3 mb-3">
+      <label class="form-label" for="sen">Seniority</label>
+      <input class="form-control" id="sen" name="seniority" value="{{ profile.seniority }}" placeholder="entry / mid / senior">
+    </div>
+    <div class="col-md-2 mb-3">
+      <label class="form-label" for="lang">Language</label>
+      <input class="form-control" id="lang" name="preferred_language" value="{{ profile.preferred_language }}">
+    </div>
+  </div>
+
+  <div class="page-actions form-actions">
+    <button class="btn btn-primary" type="submit">Save changes</button>
+    <a class="btn btn-secondary" href="{{ url_for('profile.view') }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

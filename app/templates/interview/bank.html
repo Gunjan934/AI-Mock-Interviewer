@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Question bank — Intervia{% endblock %}
+{% block crumb %}Question Bank{% endblock %}
+{% block head %}<link href="{{ url_for('static', filename='css/pages/interview.css') }}" rel="stylesheet">{% endblock %}
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">Question bank</h1>
+  <p class="page-sub">Browse curated questions used by standard question-bank interviews. AI-powered interviews generate questions dynamically and do not draw from this bank.</p>
+</div>
+
+<form class="row g-2 mb-4" method="get" aria-label="Filter question bank">
+  <div class="col-md-5">
+    <label class="form-label" for="role">Role</label>
+    <select class="form-select" id="role" name="role">
+      <option value="">All roles</option>
+      {% for r in roles %}<option value="{{ r }}" {% if r==selected_role %}selected{% endif %}>{{ r }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="col-md-4">
+    <label class="form-label" for="category">Track</label>
+    <select class="form-select" id="category" name="category">
+      <option value="">All tracks</option>
+      {% for c in categories %}<option value="{{ c }}" {% if c==selected_category %}selected{% endif %}>{{ c|capitalize }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="col-md-3 form-align-end">
+    <button class="btn btn-secondary w-100" type="submit">Apply filters</button>
+  </div>
+</form>
+
+<div class="panel">
+  <div class="panel-pad list-flat">
+  {% for q in questions %}
+    <div class="list-row">
+      <div class="flex-1 minw-0">
+        <div class="question-text">{{ q.text }}</div>
+        <small class="text-muted">{{ q.competency or "General competency" }}</small>
+      </div>
+      <span class="pill grey">{{ q.role }}</span>
+      <span class="pill">{{ q.category|capitalize }}</span>
+      <span class="pill grey">{{ q.difficulty|capitalize }}</span>
+    </div>
+  {% else %}
+    <p class="table-empty">No questions match the selected filters.</p>
+  {% endfor %}
+  </div>
+</div>
+{% endblock %}

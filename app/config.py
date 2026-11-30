@@ -1,0 +1,160 @@
+"""Application configuration.
+
+MySQL is the application's primary and default database. Credentials are read
+from DATABASE_URL in .env. There is deliberately no SQLite fallback for the
+running application; SQLite only exists as a preserved backup of old data and
+as an isolated in-memory fixture in the test suite.
+"""
+import os
+
+from dotenv import load_dotenv
+
+BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+
+# Load .env from the project root before reading any settings. This keeps
+# provider credentials/config available even when Config is imported before the
+# app factory runs (safe no-op when .env is absent; does not override existing
+# environment variables).
+load_dotenv(os.path.join(BASE_DIR, ".env"))
+
+
+# Template URL. Replace the placeholder credentials in .env with your real
+# MySQL login. This default is intentionally MySQL — it is not a silent
+# fallback to a local file database.
+DEFAULT_DATABASE_URL = "mysql+pymysql://intervia:CHANGE_ME@localhost:3306/intervia?charset=utf8mb4"
+
+
+def is_migration_command() -> bool:
+    """True when the app is being created by a Flask/Alembic CLI command."""
+    import sys
+
+    return any(arg in {"db", "upgrade", "downgrade", "revision", "migrate"}
+               for arg in sys.argv[1:])
+
+
+def _resolve_database_uri() -> str:
+    """Return the MySQL URL from .env, or the documented MySQL template.
+
+    No SQLite path is constructed anywhere in the running application.
+    """
+    return (os.environ.get("DATABASE_URL") or "").strip() or DEFAULT_DATABASE_URL
+
+
+def _engine_options(database_uri: str) -> dict:
+    """Return simple SQLAlchemy connection-pool options.
+
+    MySQL closes idle connections. ``pool_pre_ping`` checks a connection
+    before using it, and ``pool_recycle`` replaces connections older than
+    280 seconds. Other dialects (only the isolated test fixture) get none.
+    """
+    if database_uri.startswith("mysql"):
+        return {"pool_pre_ping": True, "pool_recycle": 280}
+    return {}
+
+
+def _env_float(name: str, default: float) -> float:
+    raw = str(os.environ.get(name, "") or "").strip().lower().rstrip("s")
+    try:
+        return float(raw) if raw else float(default)
+    except (TypeError, ValueError):
+        return float(default)
+
+
+def _env_int(name: str, default: int) -> int:
+    raw = str(os.environ.get(name, "") or "").strip()
+    try:
+        return int(float(raw)) if raw else int(default)
+    except (TypeError, ValueError):
+        return int(default)
+
+
+class Config:
+    SECRET_KEY = os.environ.get("SECRET_KEY", "dev-secret-key-change-me")
+    SQLALCHEMY_DATABASE_URI = _resolve_database_uri()
+    SQLALCHEMY_ENGINE_OPTIONS = _engine_options(SQLALCHEMY_DATABASE_URI)
+    SQLALCHEMY_TRACK_MODIFICATIONS = False
+    UPLOAD_FOLDER = os.environ.get(
+        "UPLOAD_FOLDER", os.path.join(BASE_DIR, "uploads")
+    )
+    MAX_CONTENT_LENGTH = _env_int("MAX_CONTENT_LENGTH_MB", 5) * 1024 * 1024
+    ALLOWED_RESUME_EXTENSIONS = {"pdf"}
+
+    # --- Camera recording & monitoring (webcam interview recordings) ---------
+    # Private storage OUTSIDE static/. Recordings are never served publicly;
+    # access goes through authenticated, ownership-checked routes.
+    RECORDING_STORAGE_DIR = os.environ.get(
+        "RECORDING_STORAGE_DIR",
+        os.path.join(BASE_DIR, "instance", "interview_recordings"),
+    )
+    # Reasonable limits. Chunked uploads keep each request small (see
+    # RECORDING_CHUNK_MAX_MB); total size/duration are enforced server-side.
+    MAX_RECORDING_SIZE_MB = _env_int("MAX_RECORDING_SIZE_MB", 500)
+    MAX_RECORDING_DURATION_SECONDS = _env_int("MAX_RECORDING_DURATION_SECONDS", 4 * 60 * 60)
+    RECORDING_CHUNK_MAX_MB = _env_int("RECORDING_CHUNK_MAX_MB", 4)
+    # Browser-side chunk interval (seconds) suggested to MediaRecorder/JS.
+    RECORDING_CHUNK_SECONDS = _env_int("RECORDING_CHUNK_SECONDS", 5)
+    ALLOWED_RECORDING_EXTENSIONS = {"webm", "mp4", "mov", "m4v", "mkv", "avi"}
+    ALLOWED_RECORDING_MIME_TYPES = {
+        "video/webm", "video/mp4", "video/quicktime", "video/x-matroska",
+        "video/x-msvideo", "video/avi", "video/m4v", "video/mpeg",
+        "application/octet-stream",  # chunk pieces; final content is re-validated
+    }
+    # OpenCV monitoring: process sampled frames, not every frame.
+    CAMERA_MONITORING_SAMPLE_SECONDS = _env_float("CAMERA_MONITORING_SAMPLE_SECONDS", 0.5)
+    CAMERA_MONITORING_MAX_FRAMES = _env_int("CAMERA_MONITORING_MAX_FRAMES", 4000)
+    CAMERA_FACE_MIN_SIZE = _env_int("CAMERA_FACE_MIN_SIZE", 60)
+    CAMERA_FACE_ABSENCE_MIN_SECONDS = _env_float("CAMERA_FACE_ABSENCE_MIN_SECONDS", 1.0)
+    CAMERA_EXTENDED_ABSENCE_SECONDS = _env_float("CAMERA_EXTENDED_ABSENCE_SECONDS", 5.0)
+    CAMERA_ATTENTION_MIN_SECONDS = _env_float("CAMERA_ATTENTION_MIN_SECONDS", 1.5)
+    CAMERA_MULTIPLE_FACE_MIN_SECONDS = _env_float("CAMERA_MULTIPLE_FACE_MIN_SECONDS", 0.5)
+
+    # --- NVIDIA NIM (Phase 1). Never hardcode keys — read from env. ---
+    # Obtain a key at https://build.nvidia.com (see README §NVIDIA NIM).
+    # The app runs fully offline when these are empty (deterministic mode).
+    NVIDIA_API_KEY = os.environ.get("NVIDIA_API_KEY", "")
+    NVIDIA_API_BASE_URL = os.environ.get(
+        "NVIDIA_API_BASE_URL", "https://integrate.api.nvidia.com/v1"
+    )
+    NVIDIA_CHAT_MODEL = os.environ.get("NVIDIA_CHAT_MODEL", "")
+    NVIDIA_TIMEOUT_SECONDS = _env_float("NVIDIA_TIMEOUT_SECONDS", 60.0)
+    NVIDIA_MAX_RETRIES = _env_int("NVIDIA_MAX_RETRIES", 2)
+    NVIDIA_RETRY_BACKOFF_SECONDS = _env_float("NVIDIA_RETRY_BACKOFF_SECONDS", 1.0)
+
+    # --- AI Interview Agent (Phase 2). ---
+    # Maximum follow-up questions the agent may attach per answered question.
+    AI_MAX_FOLLOW_UPS = _env_int("AI_MAX_FOLLOW_UPS", 2)
+
+    # --- AI Answer Evaluation (Phase 3). ---
+    # When enabled and AI is configured, answers are evaluated with ai_v1
+    # (structured, evidence-based) and fall back to baseline_v1 on failure.
+    AI_ANSWER_EVALUATION = str(os.environ.get("AI_ANSWER_EVALUATION", "1")).strip().lower() in {
+        "1", "true", "yes", "on"}
+
+    # --- ML Answer Evaluation (fresh TF-IDF + LinearSVC evaluator). ---
+    # Disabled by default. When enabled and a valid trained model artifact exists,
+    # the LinearSVC prediction runs independently and is stored separately from
+    # baseline/AI. Old evaluator artifacts were archived and are never read here.
+    ML_ANSWER_EVALUATION_ENABLED = str(os.environ.get("ML_ANSWER_EVALUATION_ENABLED", "0")).strip().lower() in {
+        "1", "true", "yes", "on"}
+    ML_MODEL_PATH = os.environ.get(
+        "ML_MODEL_PATH", os.path.join(BASE_DIR, "ml_artifacts", "ml_evaluator", "linear_svc_model.joblib")
+    )
+    ML_MODEL_METADATA_PATH = os.environ.get(
+        "ML_MODEL_METADATA_PATH", os.path.join(BASE_DIR, "ml_artifacts", "ml_evaluator", "model_metadata.json")
+    )
+
+    # --- RAG Knowledge Retrieval (Phase 6). ---
+    # Disabled by default until ingestion/retrieval/integration are verified.
+    RAG_ENABLED = str(os.environ.get("RAG_ENABLED", "0")).strip().lower() in {"1", "true", "yes", "on"}
+    RAG_VECTOR_STORE_PATH = os.environ.get("RAG_VECTOR_STORE_PATH", os.path.join(BASE_DIR, "instance", "vector_store"))
+    RAG_EMBEDDING_MODEL = os.environ.get("RAG_EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
+    RAG_TOP_K = _env_int("RAG_TOP_K", 5)
+    RAG_CHUNK_SIZE = _env_int("RAG_CHUNK_SIZE", 800)
+    RAG_CHUNK_OVERLAP = _env_int("RAG_CHUNK_OVERLAP", 150)
+    RAG_SIMILARITY_THRESHOLD = _env_float("RAG_SIMILARITY_THRESHOLD", 0.35)
+    RAG_MAX_CONTEXT_CHARS = _env_int("RAG_MAX_CONTEXT_CHARS", 6000)
+    RAG_COLLECTION_NAME = os.environ.get("RAG_COLLECTION_NAME", "interview_knowledge")
+    RAG_JOB_COLLECTION_NAME = os.environ.get("RAG_JOB_COLLECTION_NAME", "job_descriptions")
+    RAG_DISTANCE_METRIC = os.environ.get("RAG_DISTANCE_METRIC", "cosine")
+    RAG_UPLOAD_FOLDER = os.environ.get("RAG_UPLOAD_FOLDER", os.path.join(BASE_DIR, "uploads", "knowledge"))
+

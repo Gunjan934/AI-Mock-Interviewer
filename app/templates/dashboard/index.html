@@ -1,0 +1,187 @@
+{% extends "base.html" %}
+{% import "components/macros.html" as ui %}
+{% block title %}Dashboard — Intervia{% endblock %}
+{% block crumb %}Dashboard{% endblock %}
+{% block head %}<link href="{{ url_for('static', filename='css/pages/dashboard.css') }}" rel="stylesheet">{% endblock %}
+{% block content %}
+{% set name = (profile.full_name if profile and profile.full_name else current_user.email.split('@')[0]) %}
+
+<section class="dg-welcome">
+  <div class="dg-welcome-main">
+    <p class="dg-welcome-eyebrow">Interview preparation</p>
+    <h1 class="dg-welcome-title">Welcome back, {{ name }}</h1>
+    <p class="dg-welcome-text">Your interview preparation journey continues. Track your progress and get ready for your next opportunity.</p>
+    <p class="dg-welcome-meta">{{ active_count }} active interview{{ "s" if active_count != 1 else "" }} in progress.</p>
+  </div>
+  <div class="dg-welcome-actions">
+    <a class="btn btn-primary btn-lg dg-btn-lg" href="{{ url_for('interview.setup') }}">Start Mock Interview</a>
+    <a class="btn btn-secondary" href="{{ url_for('interview.history') }}">View Interview History</a>
+  </div>
+</section>
+
+<div class="dg-stats" aria-label="Interview statistics">
+  <div class="dg-stat">
+    <div class="dg-stat-head">
+      <span class="dg-stat-label">Average Score</span>
+      <span class="dg-stat-icon dg-icon-score" aria-hidden="true">{{ ui.icon('target', 'ico') }}</span>
+    </div>
+    <div class="dg-stat-value">{% if avg is not none %}{{ avg }}<small> / 5</small>{% else %}—{% endif %}</div>
+    <div class="dg-stat-desc">Across completed sessions</div>
+  </div>
+  <div class="dg-stat">
+    <div class="dg-stat-head">
+      <span class="dg-stat-label">Completed Interviews</span>
+      <span class="dg-stat-icon dg-icon-clipboard" aria-hidden="true">{{ ui.icon('clipboard', 'ico') }}</span>
+    </div>
+    <div class="dg-stat-value">{{ completed }}</div>
+    <div class="dg-stat-desc">Of {{ total }} total sessions</div>
+  </div>
+  <div class="dg-stat">
+    <div class="dg-stat-head">
+      <span class="dg-stat-label">Profile Completion</span>
+      <span class="dg-stat-icon dg-icon-user" aria-hidden="true">{{ ui.icon('user', 'ico') }}</span>
+    </div>
+    <div class="dg-stat-value">{{ profile.completion_percent() if profile else "—" }}<small>%</small></div>
+    <div class="dg-stat-desc">{% if profile and profile.completion_percent() == 100 %}Complete{% else %}In progress{% endif %}</div>
+  </div>
+  <div class="dg-stat">
+    <div class="dg-stat-head">
+      <span class="dg-stat-label">Saved Job Descriptions</span>
+      <span class="dg-stat-icon dg-icon-briefcase" aria-hidden="true">{{ ui.icon('briefcase', 'ico') }}</span>
+    </div>
+    <div class="dg-stat-value">{{ jd_count }}</div>
+    <div class="dg-stat-desc">Available for matching</div>
+  </div>
+</div>
+
+<div class="dg-grid">
+  <section class="dg-card dg-card--main">
+    <div class="section-header">
+      <h2 class="dg-section-title">Recent Interviews</h2>
+      <a class="dg-view-all" href="{{ url_for('interview.history') }}">View all history</a>
+    </div>
+    {% if recent %}
+    <div class="dg-list">
+      {% for s in recent %}
+      <div class="dg-list-row">
+        <span class="dg-role-avatar" aria-hidden="true">{{ s.role[0] }}</span>
+        <div class="dg-list-body">
+          <strong class="dg-list-role">{{ s.role }}</strong>
+          <span class="dg-list-meta-line">
+            <span class="pill grey">{{ s.category }}</span>
+            {% if s.ai_mode %}
+            <span class="pill">{% if s.ai_interview_type == "resume" %}Resume-based{% elif s.ai_interview_type == "general" %}General AI{% else %}AI interview{% endif %}</span>
+            {% endif %}
+          </span>
+          <span class="dg-list-meta">{{ s.created_at.date() }} · {{ s.turns|length }} questions · {{ s.status }}</span>
+        </div>
+        <div class="dg-list-actions">
+          <span class="dg-list-score">{{ s.overall_score if s.overall_score is not none else "—" }}</span>
+          {% if s.status in ("completed", "cancelled") %}
+          <a class="btn btn-sm btn-outline-primary dg-link" href="{{ url_for('interview.report', session_id=s.id) }}">View Report</a>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="dg-empty-block">
+      <div class="empty-mark" aria-hidden="true">{{ ui.icon('history', 'ico') }}</div>
+      <h4 class="dg-empty-title">No interviews yet</h4>
+      <p class="dg-empty">Start your first mock interview to receive structured feedback and track your progress.</p>
+      <a class="btn btn-primary" href="{{ url_for('interview.setup') }}">Start Mock Interview</a>
+    </div>
+    {% endif %}
+  </section>
+
+  <div class="dg-side">
+    <aside class="dg-card">
+      <h2 class="dg-section-title">Recommended Next Action</h2>
+      {% if not resume %}
+        <p class="dg-next-text">Upload your resume to support resume-based interviews and profile matching.</p>
+        <a class="btn btn-primary dg-btn-lg" href="{{ url_for('resume.index') }}">Upload resume</a>
+      {% elif jd_count == 0 %}
+        <p class="dg-next-text">Add a target job description to tailor your preparation to a specific role.</p>
+        <a class="btn btn-primary dg-btn-lg" href="{{ url_for('jd.index') }}">Add job description</a>
+      {% elif total == 0 %}
+        <p class="dg-next-text">Run your first mock interview to start building your interview track record.</p>
+        <a class="btn btn-primary dg-btn-lg" href="{{ url_for('interview.setup') }}">Start interview</a>
+      {% elif avg is not none and avg < 2.5 %}
+        <p class="dg-next-text">Recent scores suggest room for improvement. Run another session and focus on clarity and completeness.</p>
+        <a class="btn btn-primary dg-btn-lg" href="{{ url_for('interview.setup') }}">Practice again</a>
+      {% else %}
+        <p class="dg-next-text">Try a new role, difficulty, or interview mode to broaden your preparation.</p>
+        <a class="btn btn-primary dg-btn-lg" href="{{ url_for('interview.setup') }}">New session</a>
+      {% endif %}
+    </aside>
+
+    <aside class="dg-card">
+      <h2 class="dg-section-title">Your Preparation</h2>
+      <div class="dg-ring-wrap">
+        <span class="ring" style="--p: {{ progress }}"><span class="ring-inner"><strong>{{ progress }}%</strong><span>Overall progress</span></span></span>
+      </div>
+      <div class="dg-readiness">
+        <div class="dg-readiness-row">
+          <span class="dg-readiness-label">Resume readiness</span>
+          <span class="dg-readiness-value">{% if resume_ready %}Yes{% else %}Not uploaded{% endif %}</span>
+          <span class="dg-bar"><span class="dg-bar-fill" style="width: {{ resume_ready * 100 }}%"></span></span>
+        </div>
+        <div class="dg-readiness-row">
+          <span class="dg-readiness-label">Profile completion</span>
+          <span class="dg-readiness-value">{{ profile_pct }}%</span>
+          <span class="dg-bar"><span class="dg-bar-fill" style="width: {{ profile_pct }}%"></span></span>
+        </div>
+        <div class="dg-readiness-row">
+          <span class="dg-readiness-label">Technical skills</span>
+          <span class="dg-readiness-value">{{ skill_count }}</span>
+          <span class="dg-bar"><span class="dg-bar-fill" style="width: {{ skill_bar }}%"></span></span>
+        </div>
+        <div class="dg-readiness-row">
+          <span class="dg-readiness-label">Interview practice</span>
+          <span class="dg-readiness-value">{{ completed }} sessions</span>
+          <span class="dg-bar"><span class="dg-bar-fill" style="width: {{ interview_ready * 100 }}%"></span></span>
+        </div>
+        <div class="dg-readiness-row">
+          <span class="dg-readiness-label">Job description preparation</span>
+          <span class="dg-readiness-value">{% if jd_ready %}{{ jd_count }} saved{% else %}None added{% endif %}</span>
+          <span class="dg-bar"><span class="dg-bar-fill" style="width: {{ jd_ready * 100 }}%"></span></span>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<div class="dg-secondary">
+  <aside class="dg-card">
+    <h2 class="dg-section-title">Readiness Checklist</h2>
+    <ul class="dg-checklist">
+      <li><span class="dg-check{% if resume %} dg-check-ok{% endif %}" aria-hidden="true">{% if resume %}{{ ui.icon('check', 'ico') }}{% else %}{{ ui.icon('circle', 'ico') }}{% endif %}</span><span>Resume completion: {% if resume %}{{ resume.filename }} <span class="pill green">{{ resume.status }}</span>{% else %}Not uploaded{% endif %}</span></li>
+      <li><span class="dg-check{% if profile and profile.completion_percent() == 100 %} dg-check-ok{% endif %}" aria-hidden="true">{% if profile and profile.completion_percent() == 100 %}{{ ui.icon('check', 'ico') }}{% else %}{{ ui.icon('circle', 'ico') }}{% endif %}</span><span>Profile completion: {{ profile.completion_percent() if profile else 0 }}%</span></li>
+      <li><span class="dg-check{% if jd_count %} dg-check-ok{% endif %}" aria-hidden="true">{% if jd_count %}{{ ui.icon('check', 'ico') }}{% else %}{{ ui.icon('circle', 'ico') }}{% endif %}</span><span>Job description availability: {% if jd_count %}{{ jd_count }} saved{% else %}None added{% endif %}</span></li>
+      <li><span class="dg-check{% if completed %} dg-check-ok{% endif %}" aria-hidden="true">{% if completed %}{{ ui.icon('check', 'ico') }}{% else %}{{ ui.icon('circle', 'ico') }}{% endif %}</span><span>Interview preparation: {{ completed }} completed session{{ "s" if completed != 1 else "" }}</span></li>
+    </ul>
+  </aside>
+
+  <aside class="dg-card">
+    <h2 class="dg-section-title">Activity Overview</h2>
+    <div class="dg-activity">
+      <div class="dg-activity-item"><span class="dg-activity-num">{{ total }}</span><span class="dg-activity-label">Total sessions</span></div>
+      <div class="dg-activity-item"><span class="dg-activity-num">{{ active_count }}</span><span class="dg-activity-label">In progress</span></div>
+      <div class="dg-activity-item"><span class="dg-activity-num">{{ completed }}</span><span class="dg-activity-label">Completed</span></div>
+      <div class="dg-activity-item"><span class="dg-activity-num">{{ cancelled_count }}</span><span class="dg-activity-label">Cancelled</span></div>
+    </div>
+  </aside>
+
+  <aside class="dg-card">
+    <h2 class="dg-section-title">Quick Access</h2>
+    <div class="dg-quick">
+      <a class="dg-quick-link" href="{{ url_for('interview.setup') }}">Practice Interview</a>
+      <a class="dg-quick-link" href="{{ url_for('interview.history') }}">Interview History</a>
+      <a class="dg-quick-link" href="{{ url_for('profile.view') }}">My Profile</a>
+      <a class="dg-quick-link" href="{{ url_for('resume.index') }}">Resume</a>
+      <a class="dg-quick-link" href="{{ url_for('knowledge.index') }}">Knowledge Base</a>
+      <a class="dg-quick-link" href="{{ url_for('jd.index') }}">Job Match</a>
+    </div>
+  </aside>
+</div>
+{% endblock %}

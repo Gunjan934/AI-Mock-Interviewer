@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Edit job description — Intervia{% endblock %}
+{% block crumb %}Job Match{% endblock %}
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">Edit job description</h1>
+  <p class="page-sub">Update the job title or description. Requirements and match analysis will be refreshed when you save.</p>
+</div>
+
+<form method="post" class="panel panel-pad form-narrow">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="mb-3">
+    <label class="form-label" for="title">Job title</label>
+    <input class="form-control" id="title" name="title" value="{{ jd.title }}">
+  </div>
+  <div class="mb-3">
+    <label class="form-label" for="jd">Job description</label>
+    <textarea class="form-control" id="jd" rows="10" name="raw_text" required>{{ jd.raw_text }}</textarea>
+  </div>
+  <div class="page-actions form-actions">
+    <button class="btn btn-primary" type="submit">Save and re-analyze</button>
+    <a class="btn btn-secondary" href="{{ url_for('jd.match', jd_id=jd.id) }}">View match</a>
+    <a class="btn btn-ghost" href="{{ url_for('jd.index') }}">Back</a>
+  </div>
+</form>
+
+<form method="post" action="{{ url_for('jd.index_job', jd_id=jd.id) }}" class="panel panel-pad form-narrow compact-panel mt-3">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="page-actions mt-0">
+    <span class="form-text">Index this job so it can be matched semantically.</span>
+    <button class="btn btn-secondary" type="submit">Index this job to the job index</button>
+  </div>
+</form>
+{% endblock %}

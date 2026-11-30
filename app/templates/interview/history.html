@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% import "components/macros.html" as ui %}
+{% block title %}Interview history — Intervia{% endblock %}
+{% block crumb %}Interview History{% endblock %}
+{% block head %}<link href="{{ url_for('static', filename='css/pages/interview.css') }}" rel="stylesheet"><link href="{{ url_for('static', filename='css/pages/interview_camera.css') }}" rel="stylesheet">{% endblock %}
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">Interview history</h1>
+  <p class="page-sub">Review past interview sessions, statuses, and reports.</p>
+</div>
+
+{% if sessions %}
+<div class="panel">
+  <div class="table-wrap">
+    <table class="table" aria-label="Interview history">
+      <thead>
+        <tr>
+          <th>Role &amp; session</th>
+          <th>Date</th>
+          <th>Mode</th>
+          <th>Status</th>
+          <th>Score</th>
+          <th>Recording</th>
+          <th>Report</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for s in sessions %}
+        <tr>
+          <td>
+            <strong>{{ s.role }}</strong><br>
+            <small>{{ s.category|capitalize }} · {{ s.difficulty|capitalize }} · {{ s.turns|length }} questions</small>
+            {% if s.topic %}<br><small class="text-muted">Topic: {{ s.topic }}</small>{% endif %}
+          </td>
+          <td>{{ s.created_at.date() }}</td>
+          <td>
+            {% if s.ai_mode %}
+              <span class="pill">{% if s.ai_interview_type == "resume" %}Resume-based{% elif s.ai_interview_type == "general" %}General AI{% else %}AI-powered{% endif %}</span>
+            {% else %}
+              <span class="pill grey">Question bank</span>
+            {% endif %}
+          </td>
+          <td>{{ ui.status_pill(s.status) }}</td>
+          <td><strong>{{ s.overall_score if s.overall_score is not none else "—" }}</strong>{% if s.overall_score is not none %}<small> / 5</small>{% endif %}</td>
+          <td>
+            {% if s.recording %}
+              <span class="recording-status-pill {{ s.recording.recording_status }}">{{ s.recording.recording_status|capitalize }}</span>
+            {% else %}<span class="text-muted">—</span>{% endif %}
+          </td>
+          <td><a class="btn btn-sm btn-outline-primary" href="{{ url_for('interview.report', session_id=s.id) }}">View report</a></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+{{ ui.empty_state("◷", "No interviews yet", "Your completed and in-progress sessions will appear here with scores and reports.", url_for('interview.setup'), "Start your first interview") }}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}My profile — Intervia{% endblock %}
+{% block crumb %}My Profile{% endblock %}
+{% block head %}<link href="{{ url_for('static', filename='css/pages/interview_camera.css') }}" rel="stylesheet">{% endblock %}
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">{{ profile.full_name or "Your profile" }}</h1>
+  <p class="page-sub">{{ profile.preferred_role or "Set your target role" }}{% if profile.seniority %} · {{ profile.seniority|capitalize }}{% endif %} · Profile {{ profile.completion_percent() }}% complete</p>
+  <div class="q-progress" role="progressbar" aria-label="Profile completion" aria-valuenow="{{ profile.completion_percent() }}" aria-valuemin="0" aria-valuemax="100"><i style="width: {{ profile.completion_percent() }}%"></i></div>
+  <div class="page-actions mt-3">
+    <a class="btn btn-primary" href="{{ url_for('profile.edit') }}">Edit profile</a>
+  </div>
+</div>
+
+<div class="two-col">
+  <div class="panel panel-pad">
+    <h3 class="section-title">Personal information</h3>
+    <p><strong>Phone:</strong> {{ profile.phone or "—" }}<br>
+       <strong>Preferred language:</strong> {{ profile.preferred_language or "—" }}<br>
+       <strong>Industry:</strong> {{ profile.industry or "—" }}</p>
+    <h3 class="section-title mt-3">Education</h3>
+    <p class="text-muted mb-0">{{ profile.education or "Not added yet." }}</p>
+  </div>
+  <div class="panel panel-pad">
+    <h3 class="section-title">Skills</h3>
+    <p class="mb-3">{% for s in (profile.skills or []) %}<span class="pill pill-spaced">{{ s }}</span>{% else %}<span class="text-muted">No skills added yet.</span>{% endfor %}</p>
+    <h3 class="section-title">Experience</h3>
+    <p class="text-muted mb-0">{{ profile.experience_years }} years{% if profile.experience_text %} — {{ profile.experience_text }}{% endif %}</p>
+  </div>
+</div>
+
+<div class="two-col">
+  <div class="panel panel-pad"><h3 class="section-title">Projects</h3><p class="text-muted mb-0 pre-wrap">{{ profile.projects or "Not added yet." }}</p></div>
+  <div class="panel panel-pad"><h3 class="section-title">Certifications</h3><p class="text-muted mb-0 pre-wrap">{{ profile.certifications or "Not added yet." }}</p></div>
+</div>
+
+{# ---------------- My Interview Recordings ---------------- #}
+<section class="panel panel-pad mt-3" aria-label="My Interview Recordings">
+  <h3 class="section-title mb-0">My Interview Recordings</h3>
+  <p class="text-muted mt-1 mb-0">Private webcam recordings from your interviews. Only you can access or delete them.</p>
+  {% if recordings %}
+  <div class="recordings-grid">
+    {% for rec in recordings %}
+      {% set summary = rec.monitoring_summary or {} %}
+      <article class="recording-card">
+        <div class="recording-card-top">
+          <div>
+            <h4>{{ rec.session.role if rec.session else 'Interview' }}</h4>
+            <small class="text-muted">
+              {{ rec.created_at.strftime('%Y-%m-%d %H:%M') if rec.created_at else '' }}
+              {% if rec.session %} · {{ rec.session.category|capitalize }}{% endif %}
+            </small>
+          </div>
+          <span class="recording-status-pill {{ rec.recording_status }}">{{ rec.recording_status|capitalize }}</span>
+        </div>
+        <div class="recording-meta">
+          <span class="pill grey">Duration: {% if rec.duration_seconds is not none %}{{ (rec.duration_seconds // 60)|int }}:{{ '%02d'|format((rec.duration_seconds % 60)|int) }}{% else %}—{% endif %}</span>
+          <span class="pill grey">Monitoring: {{ rec.analysis_status|replace('_', ' ')|capitalize }}</span>
+          {% set _tr = rec.session.transcripts|length if rec.session else 0 %}
+          <span class="pill grey">Transcript: {% if _tr %}{{ _tr }} answer{{ 's' if _tr != 1 else '' }}{% else %}none{% endif %}</span>
+          {% if rec.session and rec.session.overall_score is not none %}<span class="pill green">Content score: {{ rec.session.overall_score }}/5</span>{% endif %}
+          {% if rec.session and rec.session.audio_analyses %}<span class="pill grey">Speech feedback available</span>{% endif %}
+        </div>
+        {% if rec.recording_status in ['completed', 'incomplete'] %}
+          <video class="recording-video" controls preload="metadata" src="{{ url_for('interview.recording_stream', recording_id=rec.id) }}" aria-label="Interview recording"></video>
+        {% endif %}
+        <div class="recording-actions">
+          {% if rec.recording_status in ['completed', 'incomplete'] %}
+            <a class="btn btn-primary btn-sm" href="{{ url_for('interview.recording_stream', recording_id=rec.id) }}">Watch Recording</a>
+          {% endif %}
+          {% if rec.session %}
+            <a class="btn btn-ghost btn-sm" href="{{ url_for('interview.report', session_id=rec.interview_session_id) }}#interview-recording">View Report</a>
+          {% endif %}
+          {% if _tr %}<a class="btn btn-ghost btn-sm" href="{{ url_for('interview.report', session_id=rec.interview_session_id) }}#interview-recording">View transcript</a>{% endif %}
+          <a class="btn btn-ghost btn-sm" href="{{ url_for('interview.report', session_id=rec.interview_session_id) }}">View answer evaluation</a>
+          <a class="btn btn-ghost btn-sm" href="{{ url_for('interview.recording_monitoring', recording_id=rec.id) }}" target="_blank" rel="noopener">View Monitoring Summary</a>
+          <form method="post" action="{{ url_for('interview.recording_delete', recording_id=rec.id) }}" onsubmit="return confirm('Delete this recording permanently?');" style="display:inline;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn btn-ghost btn-sm text-danger" type="submit">Delete Recording</button>
+          </form>
+        </div>
+      </article>
+    {% endfor %}
+  </div>
+  {% else %}
+    <p class="recordings-empty">No interview recordings yet. Record a session and it will appear here privately.</p>
+  {% endif %}
+</section>
+{% endblock %}

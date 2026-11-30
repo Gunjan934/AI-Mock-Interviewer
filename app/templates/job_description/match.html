@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% import "components/macros.html" as ui %}
+{% block title %}Job match — Intervia{% endblock %}
+{% block crumb %}Job Match{% endblock %}
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">Match analysis: {{ jd.title or "Target role" }}</h1>
+  <p class="page-sub">Lexical comparison against your profile and resume data. This is a descriptive baseline, not a hiring decision.</p>
+</div>
+
+<div class="report-hero">
+  <div class="ring" style="--p: {{ pct }}" aria-label="Match percentage">
+    <div class="ring-inner"><strong>{{ pct }}%</strong><span>match</span></div>
+  </div>
+  <div>
+    <h3 class="section-title">Match breakdown</h3>
+    <p class="report-pills"><span class="pill green">{{ matched|length }} evidenced</span> <span class="pill red">{{ missing|length }} missing</span> <span class="pill grey">{{ compared|length }} total requirements</span></p>
+    <p class="report-meta">Each evidenced requirement scores full credit, partially evidenced scores half, and others score zero, averaged across all identified requirements.</p>
+    <div class="page-actions">
+      <a class="btn btn-secondary btn-sm" href="{{ url_for('jd.detail', jd_id=jd.id) }}">Edit job description</a>
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('jd.index') }}">Back to jobs</a>
+    </div>
+  </div>
+</div>
+
+<div class="two-col">
+  <div class="panel panel-pad"><h3 class="section-title">Matching skills / requirements</h3>
+    {% if matched %}<div class="meta-row">{% for c in matched %}<span class="pill green">{{ c.text }}</span>{% endfor %}</div>
+    {% else %}<p class="report-meta">No requirements are currently marked as evidenced.</p>{% endif %}
+  </div>
+  <div class="panel panel-pad"><h3 class="section-title">Missing or not evidenced</h3>
+    {% if missing %}<div class="meta-row">{% for c in missing %}<span class="pill red">{{ c.text }}</span>{% endfor %}</div>
+    {% else %}<p class="report-meta">No requirements are currently marked as missing.</p>{% endif %}
+  </div>
+</div>
+
+<h3 class="section-title section-spaced">All requirements</h3>
+<div class="panel panel-pad list-flat">
+{% for c in compared %}
+  <div class="list-row">
+    <div class="flex-1 minw-0">
+      <strong>{{ c.text }}</strong><br>
+      <small class="text-muted">{{ c.kind }}{% if c.evidence %} · {{ c.evidence }}{% endif %}</small>
+    </div>
+    {{ ui.status_pill(c.match_status) }}
+  </div>
+{% else %}
+  <p class="table-empty">No requirements were identified for this job description.</p>
+{% endfor %}
+</div>
+{% endblock %}

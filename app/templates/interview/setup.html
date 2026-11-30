@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block title %}Practice setup — Intervia{% endblock %}
+{% block crumb %}Practice Interview{% endblock %}
+{% block head %}<link href="{{ url_for('static', filename='css/pages/interview.css') }}" rel="stylesheet">{% endblock %}
+{% block content %}
+<div class="setup-shell">
+  <div class="page-header">
+    <h1 class="page-title">Set up your mock interview</h1>
+    <p class="page-sub">Choose your target role, interview track, and question source. AI-powered sessions generate questions one at a time based on your selected mode and context.</p>
+  </div>
+
+  {% if ai_configured is defined %}
+    {% if ai_configured %}
+      <div class="ai-status ok" role="status"><span aria-hidden="true">●</span> AI-powered interview modes are available.</div>
+    {% else %}
+      <div class="ai-status warn" role="status"><span aria-hidden="true">●</span> AI-powered interviews are not configured right now. Standard question-bank interviews remain available.</div>
+    {% endif %}
+  {% endif %}
+
+  <form method="post" class="panel panel-pad setup-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <div class="setup-section">
+      <div class="setup-label">Interview basics</div>
+      <div class="row">
+        <div class="col-md-6 mb-3">
+          <label class="form-label" for="role">Target role</label>
+          <select class="form-select" id="role" name="role" required>
+            {% for r in roles %}<option>{{ r }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-6 mb-3">
+          <label class="form-label" for="category">Interview track</label>
+          <select class="form-select" id="category" name="category">
+            {% for c in categories %}<option value="{{ c }}">{{ c|capitalize }}</option>{% endfor %}
+          </select>
+          <div class="form-text">Select a specific track or mixed for a blended session.</div>
+        </div>
+      </div>
+      <div class="row">
+        <div class="col-md-4 mb-3">
+          <label class="form-label" for="difficulty">Difficulty</label>
+          <select class="form-select" id="difficulty" name="difficulty">
+            {% for d in difficulties %}<option value="{{ d }}">{{ d|capitalize }}{% if d == "adaptive" %} (AI only){% endif %}</option>{% endfor %}
+          </select>
+          <div class="form-text">Adaptive difficulty adjusts during AI sessions.</div>
+        </div>
+        <div class="col-md-4 mb-3">
+          <label class="form-label" for="num">Number of questions</label>
+          <input class="form-control" id="num" type="number" name="num_questions" value="5" min="1" max="10">
+        </div>
+        <div class="col-md-4 mb-3">
+          <label class="form-label" for="jd">Target job description <span class="form-text">(optional)</span></label>
+          <select class="form-select" id="jd" name="job_description_id">
+            <option value="">None</option>
+            {% for j in jds %}<option value="{{ j.id }}">{{ j.title or ("Job #" ~ j.id) }}</option>{% endfor %}
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="setup-section">
+      <div class="setup-label">Question source</div>
+      <div class="source-cards" role="radiogroup" aria-label="Question source">
+        <label class="source-card" for="source-bank">
+          <input type="radio" name="question_source" value="bank" id="source-bank" checked>
+          <strong>Standard question bank</strong>
+          <span>Use curated, deterministic questions from the question bank. Starts instantly and does not require AI configuration.</span>
+        </label>
+        <label class="source-card" for="source-ai">
+          <input type="radio" name="question_source" value="ai" id="source-ai">
+          <strong>AI-powered interview</strong>
+          <span>Generate interview questions dynamically, one at a time. Requires AI service availability; sessions will not start if unavailable.</span>
+        </label>
+      </div>
+    </div>
+
+    <div class="setup-section ai-modes" id="aiModes" hidden>
+      <div class="setup-label">AI interview mode</div>
+      <div class="source-cards" role="radiogroup" aria-label="AI interview mode">
+        <label class="source-card">
+          <input type="radio" name="ai_interview_type" value="resume">
+          <strong>Resume-based interview</strong>
+          {% if has_resume is defined and has_resume %}
+            <span>Ground questions in your uploaded resume, skills, and experience. A resume is available for this mode.</span>
+          {% else %}
+            <span>Ground questions in your resume and experience. No resume is currently on file — <a href="{{ url_for('resume.index') }}">upload a resume</a> for best results.</span>
+          {% endif %}
+        </label>
+        <label class="source-card">
+          <input type="radio" name="ai_interview_type" value="general" checked>
+          <strong>General random practice</strong>
+          <span>Practice broad, role-relevant questions. You can optionally focus the session on a specific topic or skill.</span>
+        </label>
+      </div>
+      <div class="mb-3 topic-field">
+        <label class="form-label" for="topic">Topic or skill focus <span class="form-text">(optional, general mode)</span></label>
+        <input class="form-control" id="topic" name="topic" maxlength="128" placeholder="e.g. SQL joins, system design, behavioral communication">
+        <div class="form-text">Leave blank for fully general practice.</div>
+      </div>
+      <div class="form-text">Questions are generated one at a time. After each answer, the AI may ask a relevant follow-up (up to 2 per question) or continue to the next question. Progress is saved after each answer.</div>
+    </div>
+
+    <div class="page-actions form-actions">
+      <button class="btn btn-primary" type="submit">Start interview</button>
+      <a class="btn btn-ghost" href="{{ url_for('dashboard.index') }}">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var aiRadio = document.getElementById('source-ai');
+  var bankRadio = document.getElementById('source-bank');
+  var modes = document.getElementById('aiModes');
+  function sync() {
+    if (modes) modes.hidden = !(aiRadio && aiRadio.checked);
+  }
+  if (aiRadio) aiRadio.addEventListener('change', sync);
+  if (bankRadio) bankRadio.addEventListener('change', sync);
+  sync();
+})();
+</script>
+{% endblock %}

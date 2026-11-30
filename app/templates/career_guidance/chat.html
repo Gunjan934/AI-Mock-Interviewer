@@ -1,0 +1,87 @@
+{% set COMPASS_SVG %}<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="8.5"/><path d="M12 4.5v2.5M12 17.5v2.5M4.5 12h2.5M16.5 12h2.5M12 8l-3.5 4 3.5 4 3.5-4z"/></svg>{% endset %}
+{% set SEND_SVG %}<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v6.5"/><path d="M8.5 12l3.5-3.5 3.5 3.5"/></svg>{% endset %}
+{% extends "base.html" %}
+{% block title %}Career Guidance · Intervia{% endblock %}
+{% block crumb %}Career Guidance{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/career_guidance.css') }}">
+<meta name="csrf-token" content="{{ csrf_token() }}">
+{% endblock %}
+
+{% block content %}
+<div class="cg" data-active="{{ active_conversation.id if active_conversation else '' }}">
+  <header class="cg-header">
+    <button type="button" class="cg-drawer-toggle" id="cgDrawerToggle" aria-controls="cgSidebar" aria-expanded="false">
+      <span aria-hidden="true">☰</span><span>Conversations</span>
+    </button>
+    <span class="cg-compass" aria-hidden="true">{{ COMPASS_SVG|safe }}</span>
+    <div class="cg-header-brand">
+      <h1 class="cg-title">Career Guidance</h1>
+      <p class="cg-subtitle">Your personal career mentor</p>
+    </div>
+    <span class="cg-status" aria-live="polite"><span class="cg-status-dot" aria-hidden="true"></span>
+      {% if ai_configured %}Ready to help{% else %}AI unavailable{% endif %}
+    </span>
+  </header>
+
+  <aside class="cg-sidebar" id="cgSidebar" aria-label="Conversations">
+    <div class="cg-sidebar-head">
+      <button type="button" class="cg-new" id="cgNewChat">
+        <span class="cg-new-icon" aria-hidden="true">+</span>New conversation
+      </button>
+    </div>
+    <h2 class="cg-section-label">YOUR CONVERSATIONS</h2>
+    <div class="cg-conversation-list" id="cgConversationList">
+      {% for c in conversations %}
+      <div class="cg-conversation{% if active_conversation and active_conversation.id == c.id %} active{% endif %}" data-id="{{ c.id }}">
+        <button type="button" class="cg-conversation-open" data-id="{{ c.id }}">
+          <span class="cg-conversation-title">{{ c.title }}</span>
+          <span class="cg-conversation-meta">{{ c.updated_at[:10] if c.updated_at else '' }}</span>
+        </button>
+        <button type="button" class="cg-conversation-delete" data-id="{{ c.id }}" aria-label="Delete conversation" title="Delete conversation">×</button>
+      </div>
+      {% endfor %}
+    </div>
+    {% if not conversations %}
+    <p class="cg-empty">No conversations yet.</p>
+    {% endif %}
+    {% if not ai_configured %}
+    <p class="cg-notice">The AI advisor is not configured yet. Replies will show a clear error until it is available.</p>
+    {% endif %}
+    <p class="cg-privacy">Your conversations are private to your account.</p>
+  </aside>
+
+  <div class="cg-scrim" id="cgScrim" aria-hidden="true"></div>
+
+  <section class="cg-main">
+    <div class="cg-chat" id="cgChat" aria-live="polite">
+      {% if active_conversation and active_conversation.messages %}
+      {% for m in active_conversation.messages %}
+      <div class="cg-message cg-message--{{ m.role }}"><div class="cg-bubble">{{ m.content }}</div></div>
+      {% endfor %}
+      {% else %}
+      <div class="cg-welcome" id="cgWelcome">
+        <div class="cg-welcome-icon" aria-hidden="true">{{ COMPASS_SVG|safe }}</div>
+        <h1>Build a clearer career direction.</h1>
+        <p class="cg-welcome-text">Explore your strengths, discover opportunities, and plan your next steps.</p>
+        <div class="cg-starters">
+          <button type="button" class="cg-starter" data-message="Explore career paths based on my skills">Explore career paths based on my skills</button>
+          <button type="button" class="cg-starter" data-message="Analyze my resume and identify skill gaps">Analyze my resume and identify skill gaps</button>
+          <button type="button" class="cg-starter" data-message="Create a personalized learning roadmap">Create a personalized learning roadmap</button>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="cg-loading" id="cgLoading" hidden aria-live="polite"><span class="cg-spinner" aria-hidden="true"></span>Thinking…</div>
+    <div class="cg-error" id="cgError" hidden role="alert"></div>
+
+    <form class="cg-composer" id="cgComposer" autocomplete="off">
+      <textarea id="cgInput" rows="3" maxlength="4000" placeholder="Ask anything about your career..." aria-label="Message"></textarea>
+      <button type="submit" class="cg-send" id="cgSend" aria-label="Send message">{{ SEND_SVG|safe }}</button>
+    </form>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}<script src="{{ url_for('static', filename='js/career_guidance.js') }}"></script>{% endblock %}

@@ -1,0 +1,279 @@
+{% extends "base.html" %}
+{% import "components/macros.html" as ui %}
+{% block title %}Report — Intervia{% endblock %}
+{% block crumb %}Interview Report{% endblock %}
+{% block head %}<link href="{{ url_for('static', filename='css/pages/interview.css') }}" rel="stylesheet"><link href="{{ url_for('static', filename='css/pages/interview_camera.css') }}" rel="stylesheet">{% endblock %}
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">{{ session.role }} — Session report</h1>
+  <p class="page-sub">{{ session.category|capitalize }} · {{ session.difficulty|capitalize }} · {{ session.completed_at.date() if session.completed_at else session.created_at.date() }} · {{ session.turns|length }} questions · {{ session.status }}</p>
+  <div class="meta-row">
+    {% if session.ai_mode %}
+      {% if session.ai_interview_type == "resume" %}<span class="pill green">Resume-based interview</span>
+      {% elif session.ai_interview_type == "general" %}<span class="pill">General practice</span>
+      {% else %}<span class="pill">AI-powered interview</span>{% endif %}
+      {% if session.topic %}<span class="pill grey">Topic: {{ session.topic }}</span>{% endif %}
+      {% set _fu = session.turns|selectattr("is_follow_up")|list|length %}
+      {% if _fu %}<span class="pill grey">{{ _fu }} follow-up{{ "s" if _fu != 1 else "" }}</span>{% endif %}
+    {% else %}
+      <span class="pill grey">Standard question bank</span>
+    {% endif %}
+  </div>
+</div>
+
+<div class="report-hero">
+  <div class="ring" style="--p: {{ ((session.overall_score if session.overall_score is not none else avg) / 5 * 100)|round(1) }}" aria-label="Overall score">
+    <div class="ring-inner"><strong>{{ session.overall_score if session.overall_score is not none else avg }}</strong><span>overall / 5</span></div>
+  </div>
+  <div>
+    <h3 class="section-title">Performance summary</h3>
+    {% set ai_evals = [] %}
+    {% for _t in answered %}
+      {% if _t.answer.evaluation and _t.answer.evaluation.evaluator_version and _t.answer.evaluation.evaluator_version.startswith('ai') %}{% set _ = ai_evals.append(_t) %}{% endif %}
+    {% endfor %}
+    <p class="report-meta">{% if ai_evals %}Includes AI-powered, evidence-based evaluation with backend-computed rubric scores.{% else %}Deterministic baseline evaluation (explainable rubric scoring).{% endif %} Answered {{ answered|length }} of {{ session.turns|length }} questions.</p>
+    <p class="report-pills"><span class="pill green">{{ strong|length }} strong</span> <span class="pill amber">{{ weak|length }} to improve</span></p>
+    <div class="page-actions mt-0">
+      <a class="btn btn-primary btn-sm" href="{{ url_for('interview.setup') }}">Practice again</a>
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('interview.history') }}">Back to history</a>
+    </div>
+  </div>
+</div>
+
+<div class="two-col">
+  <div class="panel panel-pad"><h3 class="section-title">Strengths</h3>
+    {% if strong %}<ul class="report-list">{% for t in strong %}<li><strong>Q{{ t.sequence+1 }}:</strong> {{ t.answer.evaluation.strengths }} <span class="text-muted">({{ t.answer.evaluation.overall }}/5)</span></li>{% endfor %}</ul>
+    {% else %}<p class="report-meta">No strong answers identified yet. Complete another session to build more evidence.</p>{% endif %}
+  </div>
+  <div class="panel panel-pad"><h3 class="section-title">Areas for improvement</h3>
+    {% if weak %}<ul class="report-list">{% for t in weak %}<li><strong>Q{{ t.sequence+1 }}:</strong> {{ t.answer.evaluation.improvements }}</li>{% endfor %}</ul>
+    {% else %}<p class="report-meta">No major improvement flags for answered questions in this session.</p>{% endif %}
+  </div>
+</div>
+
+{# ---------------- Camera recording + monitoring (separate; never affects scores) ---------------- #}
+<section class="panel panel-pad recording-panel section-spaced" id="interview-recording" aria-label="Interview recording and monitoring">
+  <h3 class="section-title mb-0">Interview recording</h3>
+  {% if recording %}
+    {% set summary = recording.monitoring_summary or {} %}
+    {% set counts = summary.get('counts', {}) %}
+    <div class="recording-meta">
+      <span class="recording-status-pill {{ recording.recording_status }}">{{ recording.recording_status|capitalize }}</span>
+      <span class="pill grey">Duration: {% if recording.duration_seconds is not none %}{{ (recording.duration_seconds // 60)|int }}:{{ '%02d'|format((recording.duration_seconds % 60)|int) }}{% else %}—{% endif %}</span>
+      <span class="pill grey">Monitoring: {{ recording.analysis_status|replace('_', ' ')|capitalize }}</span>
+    </div>
+    {% if recording.recording_status in ['completed', 'incomplete'] %}
+      <video class="recording-video" controls preload="metadata"
+             src="{{ url_for('interview.recording_stream', recording_id=recording.id) }}"
+             aria-label="Your recorded interview"></video>
+    {% else %}
+      <p class="report-meta">Recording is {{ recording.recording_status }}; no playable video is available.</p>
+    {% endif %}
+
+    <h4 class="section-title detail-label mt-3">Monitoring summary</h4>
+    <div class="monitoring-counts">
+      <div class="monitoring-count"><strong>{{ counts.get('face_not_detected_count', summary.get('total_face_not_detected_events', 0)) }}</strong><span>Face not detected</span></div>
+      <div class="monitoring-count"><strong>{{ counts.get('multiple_faces_detected_count', summary.get('total_multiple_face_events', 0)) }}</strong><span>Multiple faces detected</span></div>
+      <div class="monitoring-count"><strong>{{ counts.get('possible_attention_change_count', summary.get('total_possible_attention_change_events', 0)) }}</strong><span>Possible attention change</span></div>
+      <div class="monitoring-count"><strong>{{ counts.get('tab_visibility_change_count', summary.get('total_tab_visibility_changes', 0)) }}</strong><span>Tab visibility changes</span></div>
+      <div class="monitoring-count"><strong>{{ counts.get('window_focus_loss_count', summary.get('total_window_focus_loss_events', 0)) }}</strong><span>Window focus loss</span></div>
+      <div class="monitoring-count"><strong>{{ counts.get('extended_camera_absence_count', 0) }}</strong><span>Extended camera absence</span></div>
+    </div>
+
+    {% set timeline = summary.get('timeline', summary.get('events', [])) %}
+    {% if timeline %}
+    <details class="qa mt-3">
+      <summary>Event timestamps ({{ timeline|length }})</summary>
+      <div class="qa-body">
+        <div class="table-wrap">
+          <table class="event-table" aria-label="Monitoring event timestamps">
+            <thead><tr><th>Time</th><th>Event</th><th>Duration</th><th>Source</th></tr></thead>
+            <tbody>
+            {% for e in timeline %}
+              <tr>
+                <td>{{ '%.1f'|format(e.get('timestamp_seconds', 0)) }}s</td>
+                <td>{{ e.get('label', e.get('type', 'event')) }}</td>
+                <td>{% if e.get('duration_seconds') is not none %}{{ '%.1f'|format(e.get('duration_seconds')) }}s{% else %}—{% endif %}</td>
+                <td>{{ e.get('source', 'video') }}</td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </details>
+    {% endif %}
+
+    <div class="monitoring-disclaimer">
+      These events are automatically derived signals, not proof of misconduct. Simple camera and
+      browser monitoring cannot prevent all cheating; a candidate may use another physical device or
+      external resources that the browser cannot observe. Normal movement, lighting, or camera
+      adjustments can also produce events. No emotion or identity recognition is performed, and
+      <strong>these events never affect your interview scores or AI feedback.</strong>
+    </div>
+
+    <div class="page-actions mt-3">
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('interview.recording_monitoring', recording_id=recording.id) }}" target="_blank" rel="noopener">View monitoring data</a>
+      <form method="post" action="{{ url_for('interview.recording_delete', recording_id=recording.id) }}" onsubmit="return confirm('Delete this recording permanently?');" style="display:inline;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-ghost btn-sm text-danger" type="submit">Delete recording</button>
+      </form>
+    </div>
+  {% else %}
+    <p class="report-meta">No webcam recording was saved for this session. Recording is optional and requires explicit consent.</p>
+  {% endif %}
+</section>
+
+{# ---------------- Screen recording + full monitoring events ---------------- #}
+{% if screen_recording and screen_recording.recording_status in ['completed', 'incomplete'] %}
+<section class="panel panel-pad recording-panel section-spaced" aria-label="Screen recording">
+  <h3 class="section-title mb-0">Screen recording <span class="recording-status-pill {{ screen_recording.recording_status }}">{{ screen_recording.recording_status|capitalize }}</span></h3>
+  <video class="recording-video" controls preload="metadata" src="{{ url_for('interview.screen_stream', screen_id=screen_recording.id) }}" aria-label="Your shared screen recording"></video>
+  <div class="recording-meta"><span class="pill grey">Duration: {% if screen_recording.duration_seconds is not none %}{{ (screen_recording.duration_seconds // 60)|int }}:{{ '%02d'|format((screen_recording.duration_seconds % 60)|int) }}{% else %}—{% endif %}</span></div>
+  <p class="form-text mt-1">Screen sharing was optional and explicitly permitted. Screen sharing cannot see second devices, hidden notes, or unshared displays; it is not proof of misconduct.</p>
+</section>
+{% endif %}
+
+{% if monitoring_events %}
+<section class="panel panel-pad section-spaced" aria-label="Monitoring events">
+  <h3 class="section-title mb-0">Monitoring event log</h3>
+  <p class="form-text">All automatically recorded signals + browser events with timestamps. Not proof of misconduct; never affects scores.</p>
+  <div class="table-wrap"><table class="event-table" aria-label="Monitoring events">
+    <thead><tr><th>Time</th><th>Event</th><th>Duration</th><th>Source</th></tr></thead>
+    <tbody>
+    {% for e in monitoring_events %}
+      <tr><td>{% if e.timestamp_seconds is not none %}{{ '%.1f'|format(e.timestamp_seconds) }}s{% else %}—{% endif %}</td><td>{{ e.label or e.event_type }}</td><td>{% if e.duration_seconds is not none %}{{ '%.1f'|format(e.duration_seconds) }}s{% else %}—{% endif %}</td><td>{{ e.source or '—' }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endif %}
+
+<h3 class="section-title section-spaced">Question-by-question breakdown</h3>
+{% for t in session.turns %}
+<details class="qa" {% if loop.first %}open{% endif %}>
+  <summary>
+    <span><strong>Q{{ t.sequence+1 }}</strong>{% if t.is_follow_up %} · Follow-up{% endif %} — {{ t.question_text[:90] }}{% if t.question_text|length > 90 %}…{% endif %} {% if t.source == "ai_generated" %}<span class="pill">AI</span>{% elif t.source == "follow_up" %}<span class="pill">Follow-up</span>{% endif %}</span>
+    <span>{% if t.answer and t.answer.evaluation and not t.answer.skipped %}<span class="pill {% if t.answer.evaluation.overall >= 4 %}green{% elif t.answer.evaluation.overall >= 2.5 %}amber{% else %}red{% endif %}">{{ t.answer.evaluation.overall }}/5</span>{% else %}<span class="pill grey">Skipped</span>{% endif %}</span>
+  </summary>
+  <div class="qa-body">
+    <p class="form-label detail-label">Question</p>
+    <p class="mt-0">{{ t.question_text }}</p>
+    <p class="form-label detail-label">Your answer</p>
+    <div class="ans-text">{% if t.answer and t.answer.answer_text %}{{ t.answer.answer_text }}{% else %}<em>No answer submitted.</em>{% endif %}</div>
+
+    {# Transcribed spoken answer + speech-delivery (separate from content scoring) #}
+    {% set tr = transcripts_by_q.get(t.id) if transcripts_by_q else none %}
+    {% set au = audio_by_q.get(t.id) if audio_by_q else none %}
+    {% if tr %}
+      <p class="form-label detail-label mt-3">Transcribed answer <span class="pill grey">{{ tr.transcription_status|capitalize }}</span></p>
+      <div class="ans-text">{{ tr.transcript_text or '—' }}</div>
+    {% endif %}
+    {% if au %}
+      <div class="panel panel-pad panel-sub mt-2">
+        <h4 class="section-title detail-label">Speech &amp; delivery (separate from content score)</h4>
+        <p class="kv-line mt-0"><strong>Speaking pace:</strong> {% if au.speaking_pace_wpm is not none %}{{ au.speaking_pace_wpm }} wpm{% else %}—{% endif %}
+          · <strong>Duration:</strong> {% if au.answer_duration_seconds is not none %}{{ '%.1f'|format(au.answer_duration_seconds) }}s{% else %}—{% endif %}
+          · <strong>Filler words:</strong> {{ au.filler_word_count or 0 }} · <strong>Repeated words:</strong> {{ au.repeated_word_count or 0 }}</p>
+        <p class="kv-line"><strong>Clarity:</strong> {{ au.clarity_feedback or '—' }}</p>
+        <p class="kv-line"><strong>Delivery:</strong> {{ au.delivery_feedback or '—' }}</p>
+        <p class="form-text">Constructive delivery feedback; does not reduce technical correctness; no emotion/identity inference.</p>
+      </div>
+    {% endif %}
+
+    {% if t.answer and t.answer.evaluation and not t.answer.skipped %}
+      {% set ev = t.answer.evaluation %}
+      {% set det = ev.details or {} %}
+      {% if ev.evaluator_version and ev.evaluator_version.startswith('ai') %}
+        {% if det.get('overall_assessment') %}<p class="report-meta"><strong>Assessment:</strong> {{ det.get('overall_assessment') }}</p>{% endif %}
+        <div class="two-col mt-0">
+          <div>
+            {{ ui.score_bar("Correctness", ev.correctness) }}
+            {{ ui.score_bar("Relevance", ev.relevance) }}
+            {{ ui.score_bar("Completeness", ev.completeness) }}
+          </div>
+          <div>
+            {{ ui.score_bar("Clarity", ev.clarity) }}
+            {{ ui.score_bar("Practical understanding", ev.practical_understanding) }}
+            {{ ui.score_bar("Overall", ev.overall) }}
+          </div>
+        </div>
+        {% if det.get('key_concepts_demonstrated') %}<p class="kv-line"><strong>Key concepts demonstrated:</strong> {{ det.get('key_concepts_demonstrated')|join(', ') }}</p>{% endif %}
+        <p class="kv-line"><strong>Strengths:</strong> {{ ev.strengths or '—' }}</p>
+        <p class="kv-line"><strong>Areas for improvement:</strong> {{ ev.improvements or '—' }}</p>
+        {% if det.get('missing_concepts') %}<p class="kv-line"><strong>Missing concepts:</strong> {{ det.get('missing_concepts')|join(', ') }}</p>{% endif %}
+        {% if det.get('incorrect_statements') %}<p class="kv-line text-danger"><strong>Incorrect statements noted:</strong> {{ det.get('incorrect_statements')|join('; ') }}</p>{% endif %}
+        {% if det.get('evidence') %}
+          <div class="evidence-block"><strong>Evidence from your answer:</strong>
+            <ul class="report-list">
+            {% for e in det.get('evidence') %}<li>{% if e.get('claim') %}{{ e.get('claim') }}{% endif %}{% if e.get('quote') %} <em class="text-muted">“{{ e.get('quote') }}”</em>{% endif %}{% if e.get('note') %} <span class="text-muted">({{ e.get('note') }})</span>{% endif %}</li>{% endfor %}
+            </ul>
+          </div>
+        {% endif %}
+        {% if det.get('improved_answer') %}<details class="qa-detail"><summary class="qa-summary-link">Example of a stronger answer</summary><div class="ans-text">{{ det.get('improved_answer') }}</div></details>{% endif %}
+        <p class="form-text mt-2">Overall score is computed by the backend from rubric weights.</p>
+      {% else %}
+        {{ ui.score_bar("Relevance", ev.relevance) }}
+        {{ ui.score_bar("Keyword coverage", ev.keyword_coverage) }}
+        {{ ui.score_bar("Completeness", ev.completeness) }}
+        {{ ui.score_bar("Overall", ev.overall) }}
+        <p class="kv-line"><strong>Strengths:</strong> {{ ev.strengths or '—' }}<br><strong>Areas for improvement:</strong> {{ ev.improvements or '—' }}</p>
+      {% endif %}
+
+      {% set ml = det.get('ml_evaluation') if det is mapping else none %}
+      {% if ml %}
+      <div class="panel panel-pad panel-sub">
+        <h4 class="section-title detail-label">ML answer-quality prediction (separate)</h4>
+        {% if ml.get('available') %}
+          <p class="kv-line mt-0"><strong>Predicted quality:</strong> {{ ml.get('predicted_label') }}</p>
+          <p class="report-meta kv-line">
+            Model: {{ ml.get('model_name') or '—' }}{% if ml.get('model_version') %} ({{ ml.get('model_version') }}){% endif %}
+            {% if ml.get('trained_at') %} · Trained: {{ ml.get('trained_at') }}{% endif %}
+          </p>
+          {% if ml.get('dataset') and ml.get('dataset').get('name') %}
+            <p class="report-meta kv-line">Dataset: {{ ml.get('dataset').get('name') }}</p>
+          {% endif %}
+          {% if ml.get('confidence') is not none %}
+            <p class="report-meta kv-line">Confidence: {{ '%.2f'|format(ml.get('confidence')) }}{% if ml.get('confidence_note') %} <span class="text-muted">({{ ml.get('confidence_note') }})</span>{% endif %}</p>
+          {% elif ml.get('confidence_note') %}
+            <p class="report-meta kv-line">{{ ml.get('confidence_note') }}</p>
+          {% endif %}
+          <p class="form-text mt-2">This is an ML model prediction of answer quality (not a verified human assessment and not a substitute for the rubric scores shown above).</p>
+        {% else %}
+          <p class="report-meta kv-line mt-0">ML prediction unavailable{% if ml.get('reason') %}: {{ ml.get('reason') }}{% endif %}.</p>
+        {% endif %}
+      </div>
+      {% endif %}
+
+      {% set rag = det.get('rag_feedback') if det is mapping else none %}
+      {% if rag %}
+      <div class="panel panel-pad panel-sub">
+        <h4 class="section-title detail-label">Knowledge-base feedback (RAG, separate)</h4>
+        {% if rag.get('available') == false and not rag.get('supported_concepts') %}
+          <p class="report-meta kv-line mt-0">RAG feedback unavailable{% if rag.get('reason') %}: {{ rag.get('reason') }}{% endif %}{% if rag.get('insufficient_context') %} (insufficient relevant context){% endif %}.</p>
+        {% else %}
+          {% if rag.get('explanation') %}<p class="kv-line mt-0">{{ rag.get('explanation') }}</p>{% endif %}
+          {% if rag.get('supported_concepts') %}<p class="kv-line"><strong>Supported concepts:</strong> {{ rag.get('supported_concepts')|join(', ') }}</p>{% endif %}
+          {% if rag.get('missing_concepts') %}<p class="kv-line"><strong>Relevant missing concepts:</strong> {{ rag.get('missing_concepts')|join(', ') }}</p>{% endif %}
+          {% if rag.get('revision_topics') %}<p class="kv-line"><strong>Suggested topics to revise:</strong> {{ rag.get('revision_topics')|join(', ') }}</p>{% endif %}
+          {% if rag.get('sources') %}
+            <div class="sources-block">
+              <strong>Sources (retrieved):</strong>
+              <ul class="report-list">
+                {% for s in rag.get('sources') %}
+                <li>{{ s.get('document_name') or 'Document' }}{% if s.get('page_number') %} (page {{ s.get('page_number') }}){% endif %}</li>
+                {% endfor %}
+              </ul>
+            </div>
+          {% endif %}
+          <p class="form-text mt-2">RAG feedback is evidence/context from retrieved documents and is separate from rubric scores. Only retrieved sources are shown.</p>
+        {% endif %}
+      </div>
+      {% endif %}
+    {% else %}
+      <p class="report-meta">This question was skipped or does not have an evaluation.</p>
+    {% endif %}
+  </div>
+</details>
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Resume-Based Interview — Intervia{% endblock %}
+{% block crumb %}Resume{% endblock %}
+{% block head %}<link href="{{ url_for('static', filename='css/pages/interview.css') }}" rel="stylesheet">{% endblock %}
+{% block content %}
+<div class="setup-shell">
+  <div class="page-header">
+    <h1 class="page-title">Start a Resume-Based Interview</h1>
+    <p class="page-sub">Test your knowledge of the skills, projects and experience presented in your resume.</p>
+  </div>
+
+  <div class="panel panel-pad resume-pick">
+    <div class="list-row">
+      <div class="avatar-dot">▤</div>
+      <div class="flex-1 minw-0">
+        <strong>{{ resume.filename }}</strong><br>
+        <small class="rbi-summary">Uploaded {{ resume.created_at.date() }} · Status: {{ resume.status }}</small>
+        {% if resume_summary %}<br><small class="rbi-summary">{{ resume_summary }}</small>{% endif %}
+      </div>
+    </div>
+  </div>
+
+  <form method="post" class="panel panel-pad setup-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="setup-section">
+      <div class="setup-label">Interview type</div>
+      <div class="source-cards" role="radiogroup" aria-label="Interview type">
+        {% for t in interview_types %}
+        <label class="source-card" for="type-{{ t }}">
+          <input type="radio" name="interview_type" value="{{ t }}" id="type-{{ t }}" {% if t == "technical" %}checked{% endif %}>
+          <strong>{{ t.replace("_", " ")|capitalize }}</strong>
+          <span>Ground questions in your resume facts. Technical skills and tools are covered first.</span>
+        </label>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="setup-section">
+      <div class="setup-label">Difficulty &amp; length</div>
+      <div class="row">
+        <div class="col-md-6 mb-3">
+          <label class="form-label" for="rbi-difficulty">Difficulty</label>
+          <select class="form-select" id="rbi-difficulty" name="difficulty" required>
+            {% for v, l in difficulties %}<option value="{{ v }}">{{ l }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-6 mb-3">
+          <label class="form-label" for="rbi-count">Number of questions</label>
+          <select class="form-select" id="rbi-count" name="num_questions" required>
+            {% for n in [5, 8, 10] %}<option value="{{ n }}" {% if n == 5 %}selected{% endif %}>{{ n }}</option>{% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="form-text">Questions are generated from your resume via the AI interviewer and your answers are scored immediately.</div>
+    </div>
+
+    <div class="page-actions form-actions">
+      <button class="btn btn-primary" type="submit">Start Resume-Based Interview</button>
+      <a class="btn btn-secondary" href="{{ url_for('resume.index') }}">Back to resumes</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

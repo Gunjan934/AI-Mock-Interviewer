@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Sign in — Intervia{% endblock %}
+{% block head %}<link href="{{ url_for('static', filename='css/pages/auth.css') }}" rel="stylesheet">{% endblock %}
+{% block shell %}
+<div class="auth-page">
+  <main class="auth-main">
+    <a class="auth-brand" href="/" aria-label="Intervia home">
+      <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#172B4D"/><rect x="8" y="9" width="16" height="3" rx="1.5" fill="#FFFFFF"/><rect x="8" y="15" width="11" height="3" rx="1.5" fill="#C9D8E8"/><rect x="8" y="21" width="7" height="3" rx="1.5" fill="#EDF3F8"/></svg>
+      <span>Intervia</span>
+    </a>
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}<div class="toasts" role="status" aria-live="polite">{% for cat, msg in messages %}<div class="toast-msg toast-{{ cat }}">{{ msg }}</div>{% endfor %}</div>{% endif %}
+    {% endwith %}
+    <form class="auth-form" method="post" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <h1>Welcome back</h1>
+      <p class="auth-sub">Sign in to continue your interview preparation.</p>
+      <div class="mb-3">
+        <label class="form-label" for="email">Email address</label>
+        <input class="form-control" id="email" type="email" name="email" placeholder="you@example.com" autocomplete="email" required autofocus>
+      </div>
+      <div class="mb-3">
+        <label class="form-label" for="password">Password</label>
+        <div class="password-wrap">
+          <input class="form-control" id="password" type="password" name="password" placeholder="Enter your password" autocomplete="current-password" required>
+          <button class="password-toggle" type="button" data-target="password" aria-label="Show password">Show</button>
+        </div>
+      </div>
+      <button class="btn btn-primary btn-block" type="submit">Sign in</button>
+      <p class="auth-alt">New to Intervia? <a href="{{ url_for('auth.register') }}">Create an account</a></p>
+    </form>
+    <a class="auth-home" href="/">← Back to home</a>
+  </main>
+  <footer class="auth-footer">© 2026 Intervia · Professional interview preparation</footer>
+</div>
+{% endblock %}

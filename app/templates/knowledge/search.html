@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Knowledge Search — Intervia{% endblock %}
+{% block crumb %}Knowledge Base / Search{% endblock %}
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">{% if playground %}RAG Playground{% else %}Knowledge Search{% endif %}</h1>
+  <p class="page-sub">Search your uploaded, processed documents using semantic retrieval. Retrieved chunks are shown as reference context; generated answers (if enabled) must be grounded in retrieved sources.</p>
+</div>
+
+<div class="panel panel-pad form-narrow">
+  <form method="post" action="{{ url_for('knowledge.search') }}" id="ragSearchForm">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="form-label" for="q">Query</label>
+    <textarea class="form-control" id="q" name="q" rows="3" placeholder="e.g. Explain normalization in DBMS">{{ query or '' }}</textarea>
+    <div class="page-actions form-actions">
+      <button class="btn btn-primary" type="submit">Retrieve relevant chunks</button>
+      {% if playground %}
+      <button class="btn btn-secondary" type="button" id="ragGenerateBtn" {% if not rag_enabled %}disabled title="Enable RAG_ENABLED and configure AI to generate grounded responses"{% endif %}>Generate grounded response</button>
+      {% endif %}
+      <a class="btn btn-ghost" href="{{ url_for('knowledge.index') }}">Back to Knowledge Base</a>
+    </div>
+  </form>
+  <p class="form-text">RAG enabled: {{ 'yes' if rag_enabled else 'no' }}. Retrieval uses your documents only (user-isolated). If no chunks meet the relevance threshold, the system returns no relevant context instead of unrelated material.</p>
+</div>
+
+{% if error %}
+<div class="panel panel-pad form-narrow alert alert-danger mt-3"><p class="mb-0">{{ error }}</p></div>
+{% endif %}
+
+{% if results %}
+<div class="panel panel-pad form-narrow mt-3">
+  <h3 class="section-title">Retrieval results</h3>
+  <p class="report-meta">Status: {{ results.status }} · Returned: {{ results.count }} · Top-K: {{ results.top_k }} · Threshold: {{ results.similarity_threshold }} · Metric: {{ results.distance_metric }}</p>
+  {% if results.results %}
+    {% for r in results.results %}
+      <div class="panel panel-pad panel-sub result-chunk">
+        <p class="kv-line mt-0"><strong>Source:</strong> {{ (r.metadata.document_name if r.metadata else 'Unknown') }}{% if r.metadata and r.metadata.page_number %} (page {{ r.metadata.page_number }}){% endif %}</p>
+        <p class="report-meta kv-line">Chunk: {{ r.chunk_id }}{% if r.similarity is not none %} · Similarity: {{ '%.3f'|format(r.similarity) }}{% endif %}{% if r.distance is not none %} · Distance: {{ '%.3f'|format(r.distance) }}{% endif %}</p>
+        <div class="ans-text">{{ r.text }}</div>
+      </div>
+    {% endfor %}
+  {% else %}
+    <p class="report-meta">No relevant context found above the configured threshold.</p>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="panel panel-pad form-narrow mt-3" id="ragGenerateResult" style="display:none;">
+  <h3 class="section-title">Grounded response</h3>
+  <pre class="rag-output" id="ragGenerateOutput"></pre>
+</div>
+
+{% if playground %}
+<script>
+(function(){
+  var btn = document.getElementById('ragGenerateBtn');
+  if(!btn) return;
+  btn.addEventListener('click', async function(){
+    var q = (document.getElementById('q').value || '').trim();
+    if(!q){ alert('Enter a query first.'); return; }
+    btn.disabled = true;
+    try {
+      var resp = await fetch("{{ url_for('knowledge.api_generate') }}", {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {'Content-Type':'application/json','Accept':'application/json','X-CSRFToken': document.querySelector('[name=csrf_token]').value},
+        body: JSON.stringify({query: q})
+      });
+      var data = await resp.json();
+      var box = document.getElementById('ragGenerateResult');
+      var out = document.getElementById('ragGenerateOutput');
+      box.style.display = 'block';
+      out.textContent = JSON.stringify(data, null, 2);
+    } catch(e) {
+      alert('Generation request failed: ' + e);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}
