@@ -1,0 +1,25 @@
+.env
+__pycache__/
+*.pyc
+uploads/
+.venv/
+venv/
+instance/
+.pytest_cache/
+.ipynb_checkpoints/
+*.db
+*.sqlite*
+
+# Phase 4 ML (keep dataset/artifact handling explicit and documented)
+ml_data/*.jsonl
+ml_data/*.json
+ml_data/*.csv
+ml_data/*.parquet
+ml_artifacts/
+scripts/_download_mohler.log
+scripts/_pip_ml.log
+scripts/_download_mohler.py
+
+# Phase 6 RAG (private uploads and local vector store)
+instance/vector_store/
+uploads/knowledge/
