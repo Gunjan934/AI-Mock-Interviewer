@@ -3,9 +3,15 @@
 Uses pypdf for text extraction and regex heuristics. Does NOT claim AI
 parsing. All parsing happens in ``extract_basic_facts``; callers do not
 need to know which library or regular expression produced each field.
+
+Technical-skill extraction lives in ``app.services.skill_extraction`` and is
+re-exported here for backward compatibility. It is NOT a tiny hardcoded
+substring match anymore.
 """
 import hashlib
 import re
+
+from app.services.skill_extraction import extract_skills  # noqa: F401
 
 COMMON_SKILLS = [
     "python", "java", "c++", "c#", "javascript", "typescript", "go", "rust",
@@ -26,16 +32,49 @@ def checksum_bytes(data: bytes) -> str:
 
 
 def extract_text_from_pdf(path: str) -> str:
+    """Extract full text from a PDF without silently discarding content.
+
+    Uses pypdf. Tries layout-preserving extraction (keeps columns / tables /
+    spacing where possible) and falls back to plain extraction; whichever
+    yields more textual content wins per page. Nothing extracted is stripped
+    during cleaning; horizontal/vertical whitespace is normalised downstream
+    by ``app.nlp.preprocessing.clean_text``. Per-page failures are skipped,
+    not fatal. Scanned/image-only PDFs return "" (caller reports OCR may be
+    required); no OCR is performed here.
+    """
     from pypdf import PdfReader
 
     reader = PdfReader(path)
     parts = []
     for page in reader.pages:
+        plain = ""
+        layout = ""
         try:
-            parts.append(page.extract_text() or "")
+            plain = page.extract_text() or ""
         except Exception:
-            continue
+            plain = ""
+        try:
+            layout = page.extract_text(extraction_mode="layout") or ""
+        except Exception:
+            layout = ""
+        # Prefer whichever extraction retained more actual content.
+        chosen = layout if _text_richness(layout) >= _text_richness(plain) else plain
+        parts.append(chosen)
     return "\n".join(parts).strip()
+
+
+def _text_richness(text: str) -> int:
+    """Crude measure of extracted content (alphanumeric characters)."""
+    return sum(1 for ch in (text or "") if ch.isalnum())
+
+
+def is_insufficient_text(text: str, *, min_chars: int = 16, min_words: int = 3) -> bool:
+    """True when a PDF produced little/no text -> likely scanned/image-only."""
+    t = (text or "").strip()
+    if len(t) < min_chars:
+        return True
+    words = re.findall(r"[A-Za-z0-9]{2,}", t)
+    return len(words) < min_words
 
 
 def extract_basic_facts(text: str) -> dict:
@@ -46,8 +85,10 @@ def extract_basic_facts(text: str) -> dict:
     name = lines[0] if lines else ""
     if len(name) > 80 or "@" in name:
         name = ""
-    lowered = (text or "").lower()
-    skills = sorted({s for s in COMMON_SKILLS if s in lowered})
+    # Technical skills: broad, case-insensitive, word-boundary extraction across
+    # the FULL text with section/context awareness and alias handling. Returns
+    # canonical/original names, deduplicated. NOT a tiny hardcoded substring scan.
+    skills = extract_skills(text or "")
     # naive education / experience slices: first matching lines
     education = ""
     for ln in lines:

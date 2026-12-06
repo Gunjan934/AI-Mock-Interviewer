@@ -25,7 +25,7 @@
 
 /* ---- Progress bar (was interview-only) ---------------------------------- */
 .q-progress { height: 8px; background: var(--color-surface-alt); border-radius: 999px; overflow: hidden; margin: 0.85rem 0 1.25rem; border: 1px solid var(--color-border); }
-.q-progress i { display: block; height: 100%; background: var(--color-primary); border-radius: 999px; transition: width 0.3s ease; }
+.q-progress i { display: block; height: 100%; background: var(--color-olive); border-radius: 999px; transition: width 0.3s ease; }
 
 /* ---- Scorebar ------------------------------------------------------------ */
 .scorebar { margin: 0.6rem 0; }
@@ -33,7 +33,7 @@
 .scorebar-top strong { color: var(--color-text); font-variant-numeric: tabular-nums; }
 .scorebar-track { height: 8px; background: var(--color-surface-alt); border-radius: 999px; overflow: hidden; border: 1px solid var(--color-border); }
 .scorebar-fill { height: 100%; background: var(--color-primary); border-radius: 999px; transition: width 0.25s ease; }
-.scorebar-fill.good { background: var(--color-success); }
+.scorebar-fill.good { background: var(--color-olive); }
 .scorebar-fill.mid { background: var(--color-primary); }
 .scorebar-fill.low { background: var(--color-warning); }
 
@@ -70,8 +70,8 @@
 /* ---- Steps --------------------------------------------------------------- */
 .steps { display: flex; gap: var(--space-2); margin: var(--space-4) 0; flex-wrap: wrap; }
 .step { flex: 1; min-width: 140px; font-size: var(--text-sm); padding: 0.65rem 0.8rem; border-radius: var(--radius-md); background: var(--color-surface-alt); border: 1px solid var(--color-border); color: var(--color-text-secondary); }
-.step.done { background: var(--color-success-soft); color: var(--color-success); font-weight: var(--weight-semibold); border-color: #CFE8DC; }
-.step.now { background: var(--color-primary-soft); color: var(--color-primary-dark); font-weight: var(--weight-semibold); border-color: #C9D8E8; }
+.step.done { background: var(--color-success-soft); color: var(--color-success); font-weight: var(--weight-semibold); border-color: #D7E0D5; }
+.step.now { background: var(--color-primary-soft); color: var(--color-primary-dark); font-weight: var(--weight-semibold); border-color: #E7DED4; }
 
 /* ---- Q&A details --------------------------------------------------------- */
 details.qa { border: 1px solid var(--color-border); border-radius: var(--radius-md); margin-bottom: 0.65rem; background: var(--color-surface); box-shadow: var(--shadow-sm); }
@@ -85,10 +85,10 @@ details.qa summary:focus-visible { outline: 3px solid var(--color-focus); outlin
 .ans-text { background: var(--color-surface-alt); border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 0.85rem 1rem; font-size: var(--text-sm); margin: 0.75rem 0; white-space: pre-wrap; color: var(--color-text); }
 
 /* ---- Hero (restrained; no excessive gradient) --------------------------- */
-.hero { background: var(--color-primary-dark); color: #fff; border: 1px solid transparent; border-radius: var(--radius-lg); padding: var(--space-5); box-shadow: var(--shadow-sm); }
-.hero h2 { font-size: var(--text-xl); font-weight: var(--weight-bold); margin: 0 0 0.4rem; color: #fff; }
-.hero p { color: rgba(255,255,255,0.88); margin: 0; max-width: 65ch; }
-.hero .btn-primary { margin-top: 1.1rem; background: #fff; color: var(--color-primary-dark); border-color: #fff; }
+.hero { background: var(--color-primary-dark); color: #FFFEFC; border: 1px solid transparent; border-radius: var(--radius-lg); padding: var(--space-5); box-shadow: var(--shadow-sm); }
+.hero h2 { font-size: var(--text-xl); font-weight: var(--weight-bold); margin: 0 0 0.4rem; color: #FFFEFC; }
+.hero p { color: #FFFEFC; margin: 0; max-width: 65ch; }
+.hero .btn-primary { margin-top: 1.1rem; background: #FFFEFC; color: var(--color-primary-dark); border-color: #FFFEFC; }
 .hero .btn-primary:hover { background: var(--color-primary-soft); border-color: var(--color-primary-soft); color: var(--color-primary-dark); }
 
 /* ---- Page / meta --------------------------------------------------------- */
@@ -133,3 +133,5 @@ details.qa summary:focus-visible { outline: 3px solid var(--color-focus); outlin
 .report-list li { margin-bottom: var(--space-1); }
 /* grid children: don't add panel stacking margin inside grids */
 .two-col > .panel + .panel, .two-col > .panel, .dg-grid .dg-card, .dg-secondary .dg-card { margin-top: 0; }
+
+

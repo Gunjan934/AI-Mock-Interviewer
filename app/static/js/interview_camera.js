@@ -19,7 +19,10 @@
   if (!CFG) return;
 
   var STATE = {
-    stream: null,
+    stream: null,           // recording stream (combined when possible)
+    cameraStream: null,     // video-only stream (camera permission independent)
+    micStream: null,        // audio-only stream (microphone permission independent)
+    micReady: false,        // microphone granted + live (separate from camera)
     recorder: null,
     recordingId: null,
     state: "idle",          // idle | ready | recording | paused | stopped | error
@@ -58,7 +61,7 @@
     els.testResult = $("cameraTestResult");
     els.help = $("cameraPermissionHelp");
     els.retryBtn = $("cameraRetryBtn");
-    els.continueWithoutBtn = $("cameraContinueWithoutBtn");
+    els.continueWithoutBtn = null; // removed: camera is mandatory
     els.consent = $("cameraConsent");
     els.startBtn = $("cameraStartBtn");
     els.gateHint = $("cameraGateHint");
@@ -111,8 +114,34 @@
     if (els.statusText) els.statusText.textContent = text;
   }
 
+  function setMonValue(id, text, active) {
+    var el = document.getElementById(id); if (!el) return;
+    var val = el.querySelector(".mon-value");
+    if (val) { val.textContent = text; } else { el.textContent = text; }
+    el.classList.toggle("is-active", !!active);
+    el.setAttribute("data-active", active ? "true" : "false");
+  }
+
+  /* AUDIO-RECORDING status (separate from mic-permission + speech recognition).
+     Show Active/Paused ONLY when MediaRecorder is actually recording a live
+     audio track; never infer it from speech recognition. */
+  function hasLiveAudioTrack() {
+    var s = STATE.stream;
+    if (!s || !s.getAudioTracks) return false;
+    return s.getAudioTracks().some(function (t) { return t.readyState === "live" && !t.muted && t.enabled !== false; });
+  }
+  function updateAudioRecordingStatus(state) {
+    var hasAudio = hasLiveAudioTrack();
+    if (state === "recording") setMonValue("monMic", hasAudio ? "Active" : "Inactive", hasAudio);
+    else if (state === "paused") setMonValue("monMic", hasAudio ? "Paused" : "Inactive", hasAudio);
+    else if (state === "error") setMonValue("monMic", "Error", false);
+    else setMonValue("monMic", "Inactive", false); // not started / stopped
+  }
+
   function setRecordingState(state) {
     STATE.state = state;
+    // reflect audio-recording status in the monitoring panel (accurate; not tied to speech recognition)
+    updateAudioRecordingStatus(state === "recording" ? "recording" : (state === "paused" ? "paused" : (state === "error" ? "error" : "inactive")));
     if (!els.indicator) return;
     if (state === "recording" || state === "paused") {
       show(els.indicator, true);
@@ -231,6 +260,19 @@
 
   /* ----------------------------- Recording lifecycle ----------------------------- */
   function startRecording() {
+    if (!STATE.stream || STATE.state === "recording") return;
+    // Preserve existing MediaRecorder audio capture: ensure a mic track exists,
+    // requested independently + explicitly here; recording still proceeds video-only if mic is blocked.
+    ensureAudioForRecording().then(function () { _beginRecording(); });
+  }
+
+  function ensureAudioForRecording() {
+    if (STATE.stream && STATE.stream.getAudioTracks && STATE.stream.getAudioTracks().length) return Promise.resolve();
+    if (STATE.micStream && STATE.micStream.getAudioTracks && STATE.micStream.getAudioTracks().length) { rebuildStream(); return Promise.resolve(); }
+    return requestMic().then(function () { rebuildStream(); }); // requestMic never rejects; video-only fallback
+  }
+
+  function _beginRecording() {
     if (!STATE.stream || STATE.state === "recording") return;
     var mime = pickMimeType();
     STATE.mimeType = mime || null;
@@ -376,69 +418,149 @@
   }
 
   /* ----------------------------- Camera acquisition ----------------------------- */
+  /* Camera and microphone are requested INDEPENDENTLY. A microphone problem
+     must never mark the camera denied, and vice versa. Permission is only
+     requested on an explicit user action (never on page load). Permission
+     state is only updated AFTER an actual getUserMedia result; an unsupported
+     Permissions API is never treated as "denied". Nothing is hardcoded. */
+
+  /* Camera/mic require a secure context (HTTPS or localhost). */
+  function secureContextOK() {
+    // window.isSecureContext === false means insecure; undefined (old engines) => can't prove insecure.
+    return window.isSecureContext !== false;
+  }
+
+  function mediaSupported() {
+    return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  }
+
+  /* Map a DOMException name to an accurate, kind-specific message. */
+  function mediaErrorMessage(name, kind) { // kind: "camera" | "microphone"
+    var device = kind === "microphone" ? "microphone" : "camera";
+    var Device = kind === "microphone" ? "Microphone" : "Camera";
+    var tail = kind === "microphone" ? "" : ", or continue without camera";
+    switch (name) {
+      case "NotAllowedError":
+      case "PermissionDeniedError":
+        return Device + " permission is blocked. Please allow " + device + " access for this site in your browser settings (and your operating system privacy settings), then retry" + tail + ".";
+      case "SecurityError":
+        return Device + " access is blocked by a security restriction. Make sure you are on a secure (HTTPS or localhost) page with no restrictive iframe permissions, then retry" + tail + ".";
+      case "NotFoundError":
+      case "DevicesNotFoundError":
+        return "No " + device + " was detected. Please connect a " + device + " and retry" + tail + ".";
+      case "NotReadableError":
+      case "TrackStartError":
+        return "The " + device + " is unavailable or already being used by another application. Close other apps using it and retry" + tail + ".";
+      case "OverconstrainedError":
+        return "The requested " + device + " settings are not supported by your device. Retrying with simpler settings" + tail + ".";
+      case "AbortError":
+        return "Accessing the " + device + " was interrupted. Please retry" + tail + ".";
+      default:
+        return Device + " access could not be started (" + (name || "error") + "). Please retry" + tail + ".";
+    }
+  }
+
+  /* Build the recording stream from already-granted tracks. No extra
+     getUserMedia call; no duplicate streams. Falls back to the video-only
+     stream if MediaStream construction is unavailable. */
+  function rebuildStream() {
+    var tracks = [];
+    if (STATE.cameraStream && STATE.cameraStream.getVideoTracks) tracks = tracks.concat(STATE.cameraStream.getVideoTracks());
+    if (STATE.micStream && STATE.micStream.getAudioTracks) tracks = tracks.concat(STATE.micStream.getAudioTracks());
+    if (typeof MediaStream !== "undefined" && tracks.length) {
+      try { STATE.stream = new MediaStream(tracks); return; } catch (e) { /* fall through */ }
+    }
+    STATE.stream = STATE.cameraStream || null; // video-only fallback preserves preview + recording
+  }
+
+  /* Stop + release any previously held stream before replacing it. */
+  function stopCameraStream() {
+    if (STATE.cameraStream) { STATE.cameraStream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} }); }
+    STATE.cameraStream = null;
+  }
+
   function requestCamera() {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    if (!mediaSupported()) {
+      STATE.cameraReady = false;
       setCameraStatus("error", "Camera unavailable");
-      showHelp("This browser does not support camera access (navigator.mediaDevices.getUserMedia). You can continue without camera.", true);
+      showHelp(secureContextOK()
+        ? "This browser does not support camera access (navigator.mediaDevices.getUserMedia). You can continue without camera."
+        : "Camera access requires a secure context. Open this page over HTTPS or on localhost. You can continue without camera.", true);
+      updateStartEnabled();
       return Promise.resolve(false);
     }
     setCameraStatus("pending", "Requesting camera…");
+    // CAMERA ONLY — microphone permission is requested separately and cannot block the camera.
     return navigator.mediaDevices.getUserMedia({
       video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" },
-      audio: true,
+      audio: false,
     }).catch(function (err) {
-      // Retry video-only if audio acquisition fails.
-      if (err && (err.name === "NotFoundError" || err.name === "OverconstrainedError" || err.name === "NotReadableError")) {
-        return navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-      }
+      // OverconstrainedError: retry with simplest possible video-only constraints.
+      if (err && err.name === "OverconstrainedError") return navigator.mediaDevices.getUserMedia({ video: true, audio: false });
       throw err;
-    }).then(function (stream) {
-      STATE.stream = stream;
+    }).then(function (cam) {
+      stopCameraStream();          // release any old camera tracks first
+      STATE.cameraStream = cam;
       STATE.cameraReady = true;
-      if (els.preview) { els.preview.srcObject = stream; try { els.preview.play(); } catch (e) {} }
+      rebuildStream();
+      if (els.preview) { els.preview.srcObject = cam; try { els.preview.play(); } catch (e) {} }
       show(els.placeholder, false);
-      setCameraStatus("connected", "Camera connected");
+      setCameraStatus("connected", "Camera enabled");  // only after a real video stream
       show(els.retryBtn, false);
       show(els.help, false);
       if (els.testBtn) els.testBtn.disabled = false;
-      wireTracks(stream);
+      wireTracks(STATE.stream || cam);
       updateStartEnabled();
       return true;
     }).catch(function (err) {
       STATE.cameraReady = false;
-      setCameraStatus("error", "Camera unavailable");
+      setCameraStatus("error", "Camera unavailable");  // error (not falsely "granted"); mic state untouched
       show(els.placeholder, true);
       show(els.retryBtn, true);
       var name = err && err.name ? err.name : "error";
-      var msg = "Camera access was not granted. ";
-      if (name === "NotAllowedError" || name === "PermissionDeniedError" || name === "SecurityError") {
-        msg = "Camera permission was denied. Allow camera access for this site and retry, or continue without camera.";
-      } else if (name === "NotFoundError" || name === "DevicesNotFoundError") {
-        msg = "No camera was found on this device. Connect a camera and retry, or continue without camera.";
-      } else if (name === "NotReadableError" || name === "TrackStartError") {
-        msg = "The camera is in use by another application. Close it and retry, or continue without camera.";
-      } else {
-        msg = msg + "Please retry, or continue without camera.";
-      }
-      showHelp(msg, true);
+      showHelp(mediaErrorMessage(name, "camera"), true);
       updateStartEnabled();
       return false;
     });
   }
 
+  /* Independent microphone permission request (explicit user action). */
+  function requestMic() {
+    if (!mediaSupported()) { STATE.micReady = false; return Promise.resolve(false); }
+    // MICROPHONE ONLY — independent of camera; its result never affects camera state.
+    return navigator.mediaDevices.getUserMedia({ audio: true }).then(function (mic) {
+      if (STATE.micStream) STATE.micStream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} }); // stop old mic first
+      STATE.micStream = mic;
+      STATE.micReady = !!(mic.getAudioTracks && mic.getAudioTracks().length);
+      rebuildStream();
+      wireAudio(mic);
+      setMicPrep(STATE.micReady ? "granted" : "unavailable", STATE.micReady ? "Microphone enabled" : "No microphone track available");
+      wireMicLevel(mic);  // small visual audio-input indicator (where supported)
+      return STATE.micReady;
+    }).catch(function () { STATE.micReady = false; setMicPrep("denied", "Microphone permission denied or no microphone; you can still type."); stopMicLevel(); return false; }); // mic failure does NOT touch camera
+  }
+
+  var _deviceChangeWired = false;
   function wireTracks(stream) {
-    stream.getVideoTracks().forEach(function (track) {
-      track.onended = function () { onCameraDisconnected("camera_track_ended"); };
-      track.onmute = function () { onCameraDisconnected("camera_muted"); };
-      track.onunmute = function () { setCameraStatus("connected", "Camera connected"); };
+    if (!stream) return;
+    if (stream.getVideoTracks) stream.getVideoTracks().forEach(function (track) {
+      track.onended = function () { onCameraDisconnected("camera_track_ended"); updateStartEnabled(); };
+      track.onmute = function () { onCameraDisconnected("camera_muted"); updateStartEnabled(); };
+      track.onunmute = function () { setCameraStatus("connected", "Camera enabled"); STATE.cameraReady = hasLiveCamera(); updateStartEnabled(); };
     });
     // microphone disconnection (separate from camera)
-    (stream.getAudioTracks ? stream.getAudioTracks() : []).forEach(function (track) {
-      track.onended = function () { recordEvent("microphone_disconnected", ""); flushEvents(true); };
-    });
-    if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+    wireAudio(stream);
+    if (!_deviceChangeWired && navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+      _deviceChangeWired = true; // no duplicate listeners
       navigator.mediaDevices.addEventListener("devicechange", function () { checkDevices(); });
     }
+  }
+
+  function wireAudio(stream) {
+    if (!stream || !stream.getAudioTracks) return;
+    stream.getAudioTracks().forEach(function (track) {
+      track.onended = function () { STATE.micReady = false; recordEvent("microphone_disconnected", ""); flushEvents(true); };
+    });
   }
 
   function checkDevices() {
@@ -451,8 +573,9 @@
 
   function onCameraDisconnected(detail) {
     STATE.cameraReady = false;
+    updateStartEnabled();
     setCameraStatus("error", "Camera unavailable");
-    var mon = document.getElementById("monCamera"); if (mon) mon.textContent = "disconnected";
+    setMonValue("monCamera", "Off", false);
     recordEvent("camera_disconnected", detail || "");
     notify("Camera disconnected. Reconnect your camera; recording may not include video while it is unavailable.", "warning");
     flushEvents(true);
@@ -463,18 +586,118 @@
     show(els.retryBtn, !!showRetry);
   }
 
+  /* CAMERA IS MANDATORY. Only a valid, live camera MediaStream + consent
+     enables Start. Never a bypass. Show exactly which requirement is pending. */
+  function hasLiveCamera() {
+    var s = STATE.cameraStream || STATE.stream;
+    if (!s || !s.getVideoTracks) return false;
+    var tracks = s.getVideoTracks();
+    return tracks.length > 0 && tracks.some(function (t) { return t.readyState === "live"; });
+  }
+
   function updateStartEnabled() {
     if (!els.startBtn) return;
-    var consent = els.consent && els.consent.checked;
-    els.startBtn.disabled = !(STATE.cameraReady && consent);
+    var consent = !!(els.consent && els.consent.checked);
+    var cameraOk = STATE.cameraReady && hasLiveCamera();
+    STATE.cameraReady = cameraOk;
+    var pending = [];
+    if (!cameraOk) pending.push("enable your camera");
+    if (!consent) pending.push("accept consent and the interview rules");
+    els.startBtn.disabled = !(cameraOk && consent);
+    if (els.gateHint) {
+      els.gateHint.textContent = pending.length
+        ? ("Pending: " + pending.join(" and ") + ".")
+        : "All requirements met. You can start the interview.";
+    }
+    setCameraStatus(cameraOk ? "connected" : (STATE.cameraReady ? "unknown" : els.status && els.status.getAttribute("data-state") === "error" ? "error" : "unknown"),
+                    cameraOk ? "Camera enabled" : (els.statusText ? els.statusText.textContent : "Camera not checked"));
+  }
+
+  function setMicPrep(state, text) {
+    var el = document.getElementById("micPrepStatus");
+    if (el) { el.setAttribute("data-state", state); el.textContent = text; }
+    var mic = document.getElementById("micStatus");
+    if (mic) { mic.setAttribute("data-state", state); }
+    var mt = document.getElementById("micStatusText"); if (mt) mt.textContent = text;
+  }
+
+  /* Small visual indicator that reacts to audio input (where supported).
+     Never shows active unless a real audio track is available. */
+  var _audioCtx = null; var _analyser = null; var _micRaf = null;
+  function wireMicLevel(stream) {
+    try {
+      var hasAudio = stream && stream.getAudioTracks && stream.getAudioTracks().length;
+      if (!hasAudio) { setMicLevel(0); return; }
+      var Ctor = window.AudioContext || window.webkitAudioContext;
+      if (!Ctor) { setMicLevel(0); return; }
+      stopMicLevel();
+      _audioCtx = new Ctor();
+      var src = _audioCtx.createMediaStreamSource(stream);
+      _analyser = _audioCtx.createAnalyser(); _analyser.fftSize = 512;
+      src.connect(_analyser);
+      var data = new Uint8Array(_analyser.frequencyBinCount);
+      var tick = function () {
+        if (!_analyser) return;
+        _analyser.getByteTimeDomainData(data);
+        var sum = 0; for (var i = 0; i < data.length; i++) { var v = (data[i] - 128) / 128; sum += v * v; }
+        var rms = Math.sqrt(sum / data.length);
+        setMicLevel(Math.min(1, rms * 3));
+        _micRaf = requestAnimationFrame(tick);
+      };
+      _micRaf = requestAnimationFrame(tick);
+    } catch (e) { setMicLevel(0); }
+  }
+  function setMicLevel(level) {
+    var bar = document.getElementById("micLevelBar"); if (bar) bar.style.width = Math.round((level || 0) * 100) + "%";
+  }
+  function stopMicLevel() {
+    if (_micRaf) { try { cancelAnimationFrame(_micRaf); } catch (e) {} _micRaf = null; }
+    _analyser = null;
+    if (_audioCtx) { try { _audioCtx.close(); } catch (e) {} _audioCtx = null; }
+    setMicLevel(0);
+  }
+
+  /* Backend re-validation: cannot start without a live camera + consent.
+     Server cannot inspect the MediaStream; it validates explicit confirmation
+     + consent + state, then activates the session. */
+  function startInterviewBackend() {
+    if (!(STATE.cameraReady && hasLiveCamera() && els.consent && els.consent.checked)) { updateStartEnabled(); return; }
+    var url = (CFG.urls && CFG.urls.startInterview) || ("/interview/" + CFG.sessionId + "/start");
+    if (els.startBtn) { els.startBtn.disabled = true; els.startBtn.setAttribute("aria-busy", "true"); }
+    var body = new URLSearchParams();
+    body.append("camera_ready", "1");
+    body.append("camera_stream_ok", hasLiveCamera() ? "1" : "0");
+    body.append("consent", "1");
+    body.append("mic_ready", STATE.micReady ? "1" : "0");
+    body.append("screen_sharing", (window.InterviaScreenShare && window.InterviaScreenShare.snapshot().sharing) ? "1" : "0");
+    fetch(url, { method: "POST", headers: { "X-CSRFToken": csrfToken(), "X-Requested-With": "XMLHttpRequest" }, credentials: "same-origin", body: body })
+      .then(function (r) { return r.json().catch(function () { return { ok: r.ok }; }).then(function (j) { return { r: r, j: j }; }); })
+      .then(function (out) {
+        if (!out.r.ok || !(out.j && out.j.ok)) {
+          notify((out.j && out.j.error) || "Could not start; a working camera and consent are required.", "warning");
+          if (els.startBtn) { els.startBtn.disabled = false; els.startBtn.removeAttribute("aria-busy"); }
+          updateStartEnabled();
+          return;
+        }
+        hideCameraSetup();
+        startRecording();  // camera already verified; recording consent passed
+      })
+      .catch(function () {
+        notify("Could not reach the server. Please check your connection and retry.", "warning");
+        if (els.startBtn) { els.startBtn.disabled = false; els.startBtn.removeAttribute("aria-busy"); }
+        updateStartEnabled();
+      });
   }
 
   function hideCameraSetup() {
     show(els.setup, false); show(els.content, true);
+    // Interview-monitoring card is NOT shown on the prepare page; reveal it
+    // only once the interview has started. UI-only; monitoring still runs.
+    if (els.shell) els.shell.classList.add("interview-started");
     var panel = document.getElementById("cameraPanel"); show(panel, true);
     var active = document.getElementById("cameraPreviewActive");
     if (active && STATE.stream) { active.srcObject = STATE.stream; try { active.play(); } catch (e) {} }
-    var mon = document.getElementById("monCamera"); if (mon) mon.textContent = "connected";
+    setMonValue("monCamera", STATE.stream ? "On" : "Off", !!STATE.stream);
   }
 
   /* ----------------------------- Camera test ----------------------------- */
@@ -493,7 +716,7 @@
         canvas.toDataURL("image/png");
       } catch (e) {}
       if (els.testResult) els.testResult.textContent = "Camera test passed — video is streaming at " + video.videoWidth + "×" + video.videoHeight + ".";
-      setCameraStatus("connected", "Camera connected");
+      setCameraStatus("connected", "Camera enabled");
     } else {
       if (els.testResult) els.testResult.textContent = "Camera test failed — no video frames. Check your camera and retry.";
       setCameraStatus("error", "Camera unavailable");
@@ -527,24 +750,50 @@
     if (kind === "end" || kind === "finish") { endRecordingThenSubmit(form); return; }
   }
 
+  var ANSWER_SUBMIT_TIMEOUT_MS = 120000; // appropriate request timeout
   function ajaxAnswer(form) {
+    // Duplicate-submission prevention: ignore if already processing.
+    if (form._answerSubmitting) return;
+    form._answerSubmitting = true;
     var data = new FormData(form);
     var action = form.action;
-    // disable to avoid double-submit
-    var btn = form.querySelector('[type="submit"]'); if (btn) btn.disabled = true;
-    fetch(action, { method: "POST", body: data, headers: { "X-CSRFToken": csrfToken(), "X-Requested-With": "XMLHttpRequest" }, credentials: "same-origin", redirect: "follow" })
+    // disable to avoid double-submit + professional loading
+    var btn = form.querySelector('[type="submit"]');
+    if (btn) { btn.disabled = true; btn.setAttribute("aria-busy", "true"); btn.innerHTML = '<span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Evaluating your answer...'; }
+    var loading = document.getElementById("aiLoading"); if (loading) { loading.hidden = false; loading.textContent = "Evaluating your answer..."; }
+    var ansEl = document.getElementById("answerStatus"); if (ansEl) ansEl.textContent = "Evaluating your answer...";
+
+    var controller = (typeof AbortController !== "undefined") ? new AbortController() : null;
+    var timer = controller ? window.setTimeout(function () { try { controller.abort(); } catch (e) {} }, ANSWER_SUBMIT_TIMEOUT_MS) : null;
+    var finish = function () { if (timer) window.clearTimeout(timer); form._answerSubmitting = false; };
+
+    fetch(action, { method: "POST", body: data, headers: { "X-CSRFToken": csrfToken(), "X-Requested-With": "XMLHttpRequest" }, credentials: "same-origin", redirect: "follow", signal: controller ? controller.signal : undefined })
       .then(function (res) { return res.text().then(function (html) { return { res: res, html: html }; }); })
       .then(function (out) {
         var finalUrl = out.res.url || action;
         if (/\/report(\/|$|\?)/.test(finalUrl) || /\/finish(\/|$|\?)/.test(finalUrl)) {
           // Interview completed server-side; stop + save recording, then open report.
+          finish();
           return stopAndUploadFinal("interview_completed").then(function () { window.location.assign(finalUrl); });
         }
         swapInterview(out.html);
+        finish();
       })
-      .catch(function () {
-        // Fall back to normal full-page submission — preserves answer submission.
-        try { form.submit(); } catch (e) {}
+      .catch(function (err) {
+        finish();
+        // Graceful error: never silently drop the answer. Offer retry +
+        // preserve typed content; DO NOT re-submit automatically (server may
+        // already have processed it -> duplicate protection on backend).
+        var isTimeout = err && (err.name === "AbortError");
+        var msg = isTimeout ? "Processing is taking longer than expected. Your answer may have been saved; please check before retrying."
+                            : "We couldn't reach the server. Your answer was not lost; check your connection and retry.";
+        if (ansEl) ansEl.textContent = msg;
+        if (loading) { loading.hidden = false; loading.textContent = msg; }
+        notify(msg, "warning");
+        // re-enable button on the (still current) form so user can retry
+        var cur = document.getElementById("answerForm") || form;
+        var curBtn = cur.querySelector('[type="submit"]') || btn;
+        if (curBtn) { curBtn.disabled = false; curBtn.removeAttribute("aria-busy"); curBtn.textContent = "Submit answer"; }
       });
   }
 
@@ -643,7 +892,13 @@
   }
 
   function stopStream() {
-    if (STATE.stream) { STATE.stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} }); STATE.stream = null; }
+    // Stop every track from every source; combined streams share track references (safe to stop twice).
+    [STATE.stream, STATE.cameraStream, STATE.micStream].forEach(function (s) {
+      if (s && s.getTracks) s.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
+    });
+    STATE.stream = null; STATE.cameraStream = null; STATE.micStream = null;
+    STATE.cameraReady = false; STATE.micReady = false;
+    stopMicLevel();
   }
 
   /* ----------------------------- Recovery ----------------------------- */
@@ -694,20 +949,15 @@
     if (!els.setup) return;
 
     if (els.consent) els.consent.addEventListener("change", updateStartEnabled);
+    setMicPrep("unknown", "Microphone not checked"); updateStartEnabled();
     // Camera permission is requested only on this explicit user action.
     if (els.enableBtn) els.enableBtn.addEventListener("click", function () { requestCamera(); });
     if (els.testBtn) els.testBtn.addEventListener("click", cameraTest);
     if (els.retryBtn) els.retryBtn.addEventListener("click", function () { requestCamera(); });
     if (els.startBtn) els.startBtn.addEventListener("click", function () {
-      if (!(STATE.cameraReady && els.consent && els.consent.checked)) { updateStartEnabled(); return; }
-      hideCameraSetup();
-      startRecording();
-    });
-    if (els.continueWithoutBtn) els.continueWithoutBtn.addEventListener("click", function () {
-      // no recording; original full-page workflow preserved
-      hideCameraSetup();
-      setRecordingState("idle");
-      STATE.cameraActive = false;
+      // re-verify live camera + consent; backend re-validates state
+      if (!(STATE.cameraReady && hasLiveCamera() && els.consent && els.consent.checked)) { updateStartEnabled(); notify("A working camera and consent are required to start.", "warning"); return; }
+      startInterviewBackend();
     });
     if (els.recoverBtn) els.recoverBtn.addEventListener("click", recoverPartial);
     if (els.dismissIncompleteBtn) els.dismissIncompleteBtn.addEventListener("click", function () { show(els.incomplete, false); });
@@ -731,6 +981,7 @@
     state: function () { return STATE.state; },
     stop: stopAndUploadFinal,
     requestCamera: requestCamera,
+    requestMic: requestMic,   // independent microphone permission request
     cameraTest: cameraTest,
     pause: pauseRecording,
     resume: resumeRecording,

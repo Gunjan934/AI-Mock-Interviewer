@@ -34,6 +34,13 @@ DIMENSIONS = (
     "clarity",
     "practical_understanding",
 )
+# Additional, separately-reported dimensions (NOT weighted into `overall`,
+# which keeps the existing 5-dimension weighted formula + schema intact).
+#   reasoning   = quality of reasoning/explanation behind the answer
+#   originality = answer in candidate's own words, demonstrating understanding,
+#                 not a generic/memorized template (NOT a cheating accusation)
+EXTRA_DIMENSIONS = ("reasoning", "originality")
+ALL_DIMENSIONS = DIMENSIONS + EXTRA_DIMENSIONS
 WEIGHTS = {
     "correctness": 0.30,
     "relevance": 0.20,
@@ -182,7 +189,28 @@ def validate_ai_evaluation(raw: Any, *, answer_text: str) -> dict:
         raise AIValidationError("AI evaluation response was not a JSON object.")
 
     raw_scores = raw.get("scores") if isinstance(raw.get("scores"), dict) else raw
+    # `scores` always carries the 5 core weighted dims + reasoning + originality.
     scores = {d: _dimension(raw_scores, d) for d in DIMENSIONS}
+    for extra in EXTRA_DIMENSIONS:
+        scores[extra] = _dimension(raw_scores, extra)
+    # If the model didn't separately score reasoning, derive a conservative
+    # estimate from clarity + practical understanding + completeness rather
+    # than inventing a high number. Originality defaults to neutral 3 when
+    # unknown (never auto-flagged), because absence of evidence != misconduct.
+    if not _has_score(raw_scores, "reasoning"):
+        scores["reasoning"]["score"] = round(
+            (scores["clarity"]["score"] + scores["practical_understanding"]["score"]
+             + scores["completeness"]["score"]) / 3.0, 2)
+        if not scores["reasoning"]["reason"]:
+            scores["reasoning"]["reason"] = (
+                "Estimated from clarity, practical understanding and completeness; "
+                "no separate reasoning signal was provided.")
+    if not _has_score(raw_scores, "originality"):
+        scores["originality"]["score"] = 3.0
+        if not scores["originality"]["reason"]:
+            scores["originality"]["reason"] = (
+                "No reliable evidence of copying or template memorization; originality not asserted.")
+
     numeric = {d: scores[d]["score"] for d in DIMENSIONS}
     overall = compute_overall(numeric)  # backend computes; never trust model total
 
@@ -204,6 +232,28 @@ def validate_ai_evaluation(raw: Any, *, answer_text: str) -> dict:
     if not assessment:
         assessment = "Evaluation based on the submitted answer against the question and expected concepts."
 
+    integrity = _validate_integrity(raw.get("integrity") or raw.get("originality_assessment"), scores)
+    # A confirmed verbatim match against reliable reference material is strong
+    # evidence; it does NOT imply cheating by itself, but a response that adds
+    # no original reasoning and is fully contained in reference material cannot
+    # receive a "high" overall purely on copied content. Correctness of the
+    # copied facts is preserved; only the overall is capped, originality is
+    # lowered separately, and a warning is surfaced. Never an auto-cheating call.
+    if integrity["level"] == "confirmed_matching_content":
+        scores["originality"]["score"] = min(scores["originality"]["score"], 2.0)
+        overall = min(overall, 2.5)
+        if not scores["originality"]["reason"]:
+            scores["originality"]["reason"] = integrity["reason"]
+
+    self_contradiction = bool(raw.get("self_contradiction") or raw.get("contradicts_itself"))
+    generic_or_memorized = bool(
+        raw.get("generic_or_memorized") or raw.get("template_style")
+        or integrity["level"] in ("suspicious",))
+    follow_up_needed = bool(raw.get("follow_up_needed") or raw.get("verification_needed")) or (
+        integrity["level"] in ("suspicious", "confirmed_matching_content")
+        or generic_or_memorized or scores["originality"]["score"] <= 1.5
+        or scores["reasoning"]["score"] <= 1.5)
+
     return {
         "overall_assessment": assessment,
         "scores": scores,
@@ -218,6 +268,96 @@ def validate_ai_evaluation(raw: Any, *, answer_text: str) -> dict:
         "improved_answer": improved,
         "evaluator_version": AI_EVALUATOR_VERSION,
         "weights": WEIGHTS,
+        # ---- new separately-reported dimensions + integrity ----
+        "reasoning_score": scores["reasoning"]["score"],
+        "originality_score": scores["originality"]["score"],
+        "integrity": integrity,
+        "self_contradiction": self_contradiction,
+        "self_contradiction_note": _clean(raw.get("self_contradiction_note") or "", 400),
+        "generic_or_memorized": generic_or_memorized,
+        "own_words": not generic_or_memorized,
+        "follow_up_needed": follow_up_needed,
+        "follow_up_reason": _clean(raw.get("follow_up_reason") or integrity["reason"] or "", 400),
+        "verification_question": _clean(raw.get("verification_question") or "", 300),
+    }
+
+
+def _has_score(raw_scores: Any, name: str) -> bool:
+    if not isinstance(raw_scores, dict):
+        return False
+    v = raw_scores.get(name)
+    if isinstance(v, (int, float)):
+        return True
+    if isinstance(v, dict):
+        try:
+            float(v.get("score"))
+            return True
+        except (TypeError, ValueError):
+            return False
+    return False
+
+
+def _validate_integrity(raw: Any, scores: dict) -> dict:
+    """Normalize an integrity assessment; never invents evidence.
+
+    Levels: none | insufficient_explanation | suspicious | confirmed_matching_content
+      - insufficient_explanation: answer lacks reasoning/own-words; NOT cheating.
+      - suspicious: weak multi-signal concern; NOT a finding of cheating.
+      - confirmed_matching_content: verbatim/near-verbatim match to reliable
+        reference material actually supplied; still NOT proof of misconduct.
+    A single similarity score alone can never produce confirmed_matching_content;
+    `suspicious` requires a stated reason.
+    """
+    default = {
+        "level": "none",
+        "reason": "",
+        "evidence": [],
+        "confirmed_matching_content": False,
+        "suspicious": False,
+        "insufficient_explanation": False,
+        "reference_similarity": None,
+        "note": (
+            "Similarity/originality signals are not proof of cheating; a pasted "
+            "answer and a genuinely written answer can be identical. Not every "
+            "copied answer can be reliably detected."),
+    }
+    if not isinstance(raw, dict):
+        return default
+    level = _clean(raw.get("level") or raw.get("status") or "", 48).lower().replace(" ", "_")
+    aliases = {
+        "confirmed_match": "confirmed_matching_content",
+        "confirmed_matching": "confirmed_matching_content",
+        "matching_content": "confirmed_matching_content",
+        "verbatim_match": "confirmed_matching_content",
+        "template": "suspicious",
+        "memorized": "suspicious",
+        "insufficient": "insufficient_explanation",
+        "insufficient_explanation": "insufficient_explanation",
+    }
+    level = aliases.get(level, level)
+    if level not in ("none", "insufficient_explanation", "suspicious", "confirmed_matching_content"):
+        level = "none"
+    reason = _clean(raw.get("reason") or raw.get("justification") or "", 500)
+    evidence = _as_str_list(raw.get("evidence") or raw.get("signals"), 6)
+    sim = raw.get("reference_similarity")
+    try:
+        sim = round(float(sim), 4) if sim is not None else None
+    except (TypeError, ValueError):
+        sim = None
+    # confirmed matching content requires a reason + reliable reference signal.
+    if level == "confirmed_matching_content" and not (reason or evidence or (sim is not None and sim >= 0.95)):
+        level = "suspicious" if reason or evidence else "none"
+    if level == "suspicious" and not (reason or evidence):
+        level = "none"  # never accuse without a stated reason
+    return {
+        "level": level,
+        "reason": reason,
+        "evidence": evidence,
+        "confirmed_matching_content": level == "confirmed_matching_content",
+        "suspicious": level == "suspicious",
+        "insufficient_explanation": level == "insufficient_explanation",
+        "reference_similarity": sim,
+        "note": default["note"],
     }
 
 
@@ -232,11 +372,22 @@ def evaluate_answer_ai(
     difficulty: str = "",
     resume_context: str = "",
     conversation_context: str = "",
+    reference_material: str = "",
+    reference_similarity: dict | None = None,
+    interaction_signals: dict | None = None,
+    timeout: float | None = None,
 ) -> dict:
     """Run AI evaluation and return a validated, backend-scored result.
 
     Raises AIProviderError/AIValidationError on failure; caller should fall back
     to baseline_v1 and preserve submitted answers/sessions.
+
+    ``reference_material`` is reliable supplied reference text (question,
+    expected concepts, provided documents) for originality/similarity checks —
+    NOT internet content. ``interaction_signals`` carries non-invasive
+    integrity signals (e.g. paste events) which are treated as evidence,
+    never proof. ``reference_similarity`` is a precomputed NLP-similarity
+    bundle (see app.nlp.similarity) passed through to the evaluator + output.
     """
     answer = " ".join(str(answer_text or "").split())[:_MAX_ANSWER_CHARS]
     if not answer.strip():
@@ -250,6 +401,9 @@ def evaluate_answer_ai(
         "difficulty": _clean(difficulty, 40) or "standard",
         "resume_context": _clean(resume_context, _MAX_CONTEXT_CHARS) or "(not provided)",
         "conversation_context": _clean(conversation_context, _MAX_CONTEXT_CHARS) or "(none)",
+        "reference_material": _clean(reference_material, _MAX_CONTEXT_CHARS) or "(no reliable reference material supplied)",
+        "reference_similarity": _render_similarity(reference_similarity),
+        "interaction_signals": _render_signals(interaction_signals),
     }
     result = ai_service.complete(
         "",
@@ -259,6 +413,7 @@ def evaluate_answer_ai(
         max_tokens=1800,
         json_mode=True,
         use_fallback=False,
+        timeout=timeout,
     )
     raw = (result.raw or {}).get("parsed")
     if raw is None:
@@ -266,6 +421,12 @@ def evaluate_answer_ai(
     if raw is None:
         raise AIValidationError("AI evaluation response was not valid JSON.")
     validated = validate_ai_evaluation(raw, answer_text=answer_text or "")
+    # Carry precomputed NLP similarity + interaction signals into output;
+    # never overwrite model findings, never invent evidence.
+    if reference_similarity:
+        validated.setdefault("integrity", {})["nlp_reference_similarity"] = reference_similarity
+    if interaction_signals:
+        validated.setdefault("integrity", {})["interaction_signals"] = interaction_signals
     logger.info("AI evaluation ok overall=%s dims=%s", validated["overall"],
                 {k: v["score"] for k, v in validated["scores"].items()})
     return validated
@@ -284,7 +445,13 @@ def to_storage_fields(result: dict) -> dict:
         k = _norm(s)
         if k and k not in seen:
             seen.add(k); imp.append(s)
-    details = {
+    # Preserve additive extras already attached (ml_evaluation, rag_feedback,
+    # integrity NLP signals, ...); never drop what evaluate_submission added.
+    details = dict(result.get("details") or {}) if isinstance(result.get("details"), dict) else {}
+    existing_integrity = details.get("integrity") if isinstance(details.get("integrity"), dict) else {}
+    model_integrity = result.get("integrity") if isinstance(result.get("integrity"), dict) else {}
+    merged_integrity = {**model_integrity, **existing_integrity}
+    details.update({
         "overall_assessment": result.get("overall_assessment", ""),
         "scores": scores,
         "missing_concepts": result.get("missing_concepts") or [],
@@ -293,7 +460,19 @@ def to_storage_fields(result: dict) -> dict:
         "evidence": result.get("evidence") or [],
         "improved_answer": result.get("improved_answer") or "",
         "weights": result.get("weights") or WEIGHTS,
-    }
+        # new evaluation dimensions + integrity (additive; schema preserved)
+        "reasoning_score": result.get("reasoning_score"),
+        "originality_score": result.get("originality_score"),
+        "self_contradiction": result.get("self_contradiction", False),
+        "self_contradiction_note": result.get("self_contradiction_note", ""),
+        "generic_or_memorized": result.get("generic_or_memorized", False),
+        "own_words": result.get("own_words", True),
+        "follow_up_needed": result.get("follow_up_needed", False),
+        "follow_up_reason": result.get("follow_up_reason", ""),
+        "verification_question": result.get("verification_question", ""),
+        "integrity": merged_integrity or result.get("integrity"),
+    })
+    details["integrity"] = merged_integrity or result.get("integrity")
     return {
         "relevance": (scores.get("relevance") or {}).get("score", 0.0),
         "keyword_coverage": 0.0,
@@ -307,3 +486,34 @@ def to_storage_fields(result: dict) -> dict:
         "details": details,
         "evaluator_version": result.get("evaluator_version", AI_EVALUATOR_VERSION),
     }
+
+
+def _render_similarity(ref: dict | None) -> str:
+    if not ref:
+        return "(no similarity computed; no reliable reference material)"
+    if not ref.get("available"):
+        return "(no reliable reference material supplied for similarity)"
+    best = ref.get("best") or {}
+    return (
+        "Precomputed NLP similarity vs supplied reference material (NOT proof of copying; "
+        "similar correct answers are fair). "
+        f"tfidf_cosine={best.get('tfidf_cosine')}, token_cosine={best.get('token_cosine')}, "
+        f"ngram_overlap={best.get('ngram_overlap')}, longest_match_ratio={best.get('longest_match_ratio')}, "
+        f"edit_ratio={best.get('edit_ratio')}, composite={best.get('composite')}."
+    )
+
+
+def _render_signals(signals: dict | None) -> str:
+    if not signals:
+        return "(no interaction signals)"
+    parts = []
+    paste = signals.get("paste_events") or signals.get("paste_count")
+    if paste:
+        n = len(paste) if isinstance(paste, list) else paste
+        parts.append(f"candidate recorded {n} paste event(s) into the answer field (evidence only, not proof)")
+    if signals.get("screen_sharing_active"):
+        parts.append("screen sharing is active while answering; screen recording retained for review (evidence only, NOT proof; cannot verify what is visible on the shared screen, e.g. an AI tool)")
+    for k in ("answer_duration_seconds", "typing_detected", "speech_to_text_used", "edited_after_paste"):
+        if signals.get(k) not in (None, False, "", 0):
+            parts.append(f"{k}={signals.get(k)}")
+    return "; ".join(parts) if parts else "(no notable interaction signals)"

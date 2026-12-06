@@ -1,4 +1,5 @@
 """Flask application factory (fully Flask-based, no Django)."""
+import logging
 import os
 
 from dotenv import load_dotenv
@@ -7,7 +8,7 @@ from flask_wtf.csrf import CSRFError
 from sqlalchemy import text
 
 from app.config import Config, is_migration_command
-from app.extensions import csrf, db, login_manager, migrate
+from app.extensions import csrf, db, login_manager, migrate, oauth
 
 load_dotenv()
 
@@ -36,13 +37,51 @@ def _check_database_connection(flask_app: Flask) -> None:
         ) from exc
 
 
+def _register_google_oauth(flask_app) -> None:
+    """Register Google OIDC (Authlib). Credentials ONLY from env; never hardcoded.
+
+    Safe when unconfigured: `google_configured` is False and the Google route
+    shows a clear message instead of breaking. State + nonce validated by
+    Authlib; ID token verified (issuer/audience/signature) before use.
+    """
+    client_id = (flask_app.config.get("GOOGLE_CLIENT_ID") or "").strip()
+    client_secret = (flask_app.config.get("GOOGLE_CLIENT_SECRET") or "").strip()
+    flask_app.config["GOOGLE_OAUTH_CONFIGURED"] = bool(client_id and client_secret)
+    # SAFE diagnostics: presence only, NEVER the secret value.
+    _glog = logging.getLogger(__name__)
+    _glog.info(
+        "Google OAuth configured=%s GOOGLE_CLIENT_ID_present=%s GOOGLE_CLIENT_SECRET_present=%s "
+        "app_config_id=%s app_config_secret=%s env_id=%s env_secret=%s",
+        bool(client_id and client_secret), bool(client_id), bool(client_secret),
+        bool(flask_app.config.get("GOOGLE_CLIENT_ID")), bool(flask_app.config.get("GOOGLE_CLIENT_SECRET")),
+        bool(os.environ.get("GOOGLE_CLIENT_ID")), bool(os.environ.get("GOOGLE_CLIENT_SECRET")),
+    )
+    try:
+        oauth.register(
+            name="google",
+            client_id=client_id or None,
+            client_secret=client_secret or None,
+            server_metadata_url="https://accounts.google.com/.well-known/openid-configuration",
+            client_kwargs={"scope": "openid email profile", "prompt": "select_account"},
+        )
+    except Exception:
+        # registration structure present; not configured/fetchable now
+        pass
+
+
 def create_app(config_class=Config) -> Flask:
     flask_app = Flask(__name__)
     flask_app.config.from_object(config_class)
+    _env_base = os.path.abspath(os.path.dirname(__file__) + "/..")
+    load_dotenv(os.path.join(_env_base, ".env"), override=False)
+    _gid = (os.environ.get("GOOGLE_CLIENT_ID") or flask_app.config.get("GOOGLE_CLIENT_ID") or "").strip()
+    _gsec = (os.environ.get("GOOGLE_CLIENT_SECRET") or flask_app.config.get("GOOGLE_CLIENT_SECRET") or "").strip()
+    flask_app.config["GOOGLE_CLIENT_ID"] = _gid
+    flask_app.config["GOOGLE_CLIENT_SECRET"] = _gsec
     os.makedirs(flask_app.config["UPLOAD_FOLDER"], exist_ok=True)
     try:
-        rag_upload = flask_app.config.get("RAG_UPLOAD_FOLDER") or os.path.join(flask_app.config["UPLOAD_FOLDER"], "knowledge")
-        os.makedirs(rag_upload, exist_ok=True)
+        gap_upload = flask_app.config.get("KNOWLEDGE_GAP_UPLOAD_FOLDER") or os.path.join(flask_app.config["UPLOAD_FOLDER"], "knowledge_gap")
+        os.makedirs(gap_upload, exist_ok=True)
         os.makedirs(flask_app.config.get("RAG_VECTOR_STORE_PATH", os.path.join(flask_app.instance_path, "vector_store")), exist_ok=True)
     except Exception:
         pass
@@ -57,6 +96,8 @@ def create_app(config_class=Config) -> Flask:
     migrate.init_app(flask_app, db)
     login_manager.init_app(flask_app)
     csrf.init_app(flask_app)
+    oauth.init_app(flask_app)
+    _register_google_oauth(flask_app)
     _check_database_connection(flask_app)
 
     # Models must be imported so migrations see them.
@@ -69,7 +110,7 @@ def create_app(config_class=Config) -> Flask:
     from app.routes.errors import bp as errors_bp
     from app.routes.interview import bp as interview_bp
     from app.routes.job_description import bp as jd_bp
-    from app.routes.knowledge import bp as knowledge_bp
+    from app.routes.knowledge_gap import bp as knowledge_gap_bp
     from app.routes.profile import bp as profile_bp
     from app.routes.questions import bp as questions_bp
     from app.routes.resume import bp as resume_bp
@@ -82,7 +123,7 @@ def create_app(config_class=Config) -> Flask:
     flask_app.register_blueprint(questions_bp)
     flask_app.register_blueprint(interview_bp)
     flask_app.register_blueprint(dashboard_bp)
-    flask_app.register_blueprint(knowledge_bp)
+    flask_app.register_blueprint(knowledge_gap_bp)
     flask_app.register_blueprint(errors_bp)
 
     # Bind the NVIDIA-backed AI service to this app (safe when unconfigured:

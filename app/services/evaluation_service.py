@@ -194,6 +194,9 @@ def evaluate_submission(
     conversation_context: str = "",
     ai_service=None,
     user_id=None,
+    reference_material: str = "",
+    interaction_signals: dict | None = None,
+    timeout: float | None = None,
 ) -> dict:
     """Evaluate an answer; prefer AI (ai_v1) when configured, else baseline_v1.
 
@@ -205,8 +208,25 @@ def evaluate_submission(
     primary evaluator, scores, or overall.
     If RAG is enabled and available, separate grounded feedback/evidence may be
     attached to ``details['rag_feedback']`` without affecting rubric scores.
+
+    Integrity: NLP similarity is computed against RELIABLE reference material
+    that was actually supplied (question, expected concepts, provided
+    reference docs) - never internet content. Similarity + paste/interaction
+    signals are EVIDENCE, never proof of cheating; a similar correct technical
+    answer is not plagiarism; results are per-candidate and never cached or
+    reused across candidates.
     """
     base_keywords = list(keywords or [])
+    # Compute NLP similarity against available reliable reference material.
+    reference_similarity = None
+    refs = [r for r in [question, reference_material, " ".join(str(k) for k in base_keywords)] if (r or "").strip()]
+    try:
+        from app.nlp.similarity import best_reference_similarity
+
+        reference_similarity = best_reference_similarity(answer_text or "", refs)
+    except Exception as exc:  # noqa: BLE001 - similarity must never break eval
+        logger.warning("NLP similarity failed (non-fatal): %s", exc)
+        reference_similarity = {"available": False, "best": None, "reference_count": 0, "per_reference": []}
     primary = None
     if ai_service is not None and getattr(ai_service, "configured", False) and (answer_text or "").strip():
         try:
@@ -222,6 +242,10 @@ def evaluate_submission(
                 difficulty=difficulty,
                 resume_context=resume_context,
                 conversation_context=conversation_context,
+                reference_material=reference_material or " ".join(refs[1:]) or (question or ""),
+                reference_similarity=reference_similarity,
+                interaction_signals=interaction_signals,
+                timeout=timeout,
             )
         except Exception as exc:  # noqa: BLE001 - fallback must keep session safe
             logger.warning("AI evaluation failed, falling back to baseline_v1: %s", exc)
@@ -229,6 +253,14 @@ def evaluate_submission(
     if primary is None:
         primary = evaluate_answer(answer_text, base_keywords)
 
+    primary = _attach_integrity_signals(
+        primary, reference_similarity=reference_similarity, interaction_signals=interaction_signals)
+    # Conservative NLP confirmed-match (only vs EXPLICIT supplied reference
+    # material; never internet; one score alone != accusation; correctness
+    # preserved; originality lowered separately; reason recorded). Requires
+    # multiple complementary signals, not a single similarity score.
+    primary = _apply_confirmed_match(primary, reference_material=reference_material,
+                                     reference_similarity=reference_similarity)
     primary = _attach_ml_prediction(primary, question=question, answer_text=answer_text)
     # Resolve user context best-effort for RAG-assisted feedback (separate feature).
     if user_id is None:
@@ -239,6 +271,87 @@ def evaluate_submission(
         except Exception:
             user_id = None
     return _attach_rag_feedback(primary, question=question, answer_text=answer_text, ai_service=ai_service, user_id=user_id)
+
+
+def _apply_confirmed_match(result: dict, *, reference_material: str = "", reference_similarity=None) -> dict:
+    if not isinstance(result, dict):
+        return result
+    if not (reference_material or "").strip():
+        return result  # only confirmed against explicitly supplied reliable reference
+    sim = reference_similarity or {}
+    best = (sim or {}).get("best") or {}
+    if not sim.get("available"):
+        return result
+    # require MULTIPLE complementary verbatim signals; never one score alone.
+    verbatim = (best.get("edit_ratio", 0) >= 0.98 and best.get("ngram_overlap", 0) >= 0.95
+                and best.get("tfidf_cosine", 0) >= 0.85)
+    if not verbatim:
+        return result
+    out = dict(result)
+    details = out.get("details")
+    if not isinstance(details, dict):
+        details = {}
+    else:
+        details = dict(details)
+    integ = details.get("integrity") if isinstance(details.get("integrity"), dict) else {}
+    integ = dict(integ)
+    integ["level"] = "confirmed_matching_content"
+    integ["confirmed_matching_content"] = True
+    integ["reason"] = integ.get("reason") or (
+        "Near-verbatim match to reliable reference material supplied for this question; "
+        "originality reduced. Not proof of misconduct; correctness preserved.")
+    integ.setdefault("evidence", []).append("verbatim match vs supplied reference material")
+    integ["reference_similarity"] = best.get("composite")
+    details["integrity"] = integ
+    # originality lowered separately; do not reduce technical correctness
+    scores = details.get("scores")
+    if isinstance(scores, dict) and isinstance(scores.get("originality"), dict):
+        scores = dict(scores); scores["originality"] = {**scores["originality"], "score": min(float(scores["originality"].get("score", 3.0)), 2.0)}
+        details["scores"] = scores
+    details["originality_score"] = min(float(details.get("originality_score", 3.0) or 3.0), 2.0)
+    out["details"] = details
+    out["originality_score"] = details["originality_score"]
+    # cap overall for confirmed verbatim copying of reference; correctness retained
+    try:
+        out["overall"] = round(min(float(out.get("overall", 0.0)), 2.5), 2)
+    except (TypeError, ValueError):
+        pass
+    return out
+
+
+def _attach_integrity_signals(result: dict, *, reference_similarity=None, interaction_signals=None) -> dict:
+    """Attach NLP similarity + interaction signals (evidence, never proof).
+
+    Additive only: never changes scores. `details['integrity']` preserves any
+    model-produced integrity block and adds precomputed NLP + interaction
+    signals. Honest note included. Never fabricates plagiarism evidence.
+    """
+    if not isinstance(result, dict):
+        return result
+    details = result.get("details")
+    if details is None:
+        details = {}
+    elif not isinstance(details, dict):
+        details = {"primary_details": details}
+    integrity = details.get("integrity")
+    if not isinstance(integrity, dict):
+        integrity = {}
+    if reference_similarity is not None:
+        integrity.setdefault("nlp_reference_similarity", reference_similarity)
+    if interaction_signals:
+        integrity.setdefault("interaction_signals", interaction_signals)
+    integrity.setdefault("level", "none")
+    integrity.setdefault("confirmed_matching_content", integrity.get("level") == "confirmed_matching_content")
+    integrity.setdefault("suspicious", integrity.get("level") == "suspicious")
+    integrity.setdefault("insufficient_explanation", integrity.get("level") == "insufficient_explanation")
+    integrity.setdefault("note", (
+        "Similarity/originality and paste/interaction signals are evidence, not proof "
+        "of cheating; a pasted answer and a genuinely written answer can be identical; "
+        "not every copied answer can be reliably detected."))
+    details["integrity"] = integrity
+    out = dict(result)
+    out["details"] = details
+    return out
 
 
 def combined_answer_report(
@@ -307,10 +420,15 @@ def combined_answer_report(
         )),
         # honesty
         "evaluator_version": content.get("evaluator_version"),
+        # new evaluation dimensions + integrity (additive)
+        "reasoning_score": details.get("reasoning_score"),
+        "originality_score": details.get("originality_score"),
+        "integrity": details.get("integrity"),
         "note": (
             "Content scoring uses your answer text (including transcribed speech). "
             "Speech-delivery feedback is separate and never reduces technical correctness. "
-            "Camera/screen monitoring events are not used in scoring."
+            "Camera/screen monitoring events are not used in scoring. "
+            "Originality/integrity signals are separate and never proof of cheating."
         ),
     }
     return combined

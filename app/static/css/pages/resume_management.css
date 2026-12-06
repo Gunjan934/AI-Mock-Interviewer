@@ -1,0 +1,47 @@
+/* Resume Management — cards, three-dot menu, PDF preview + dialogs. Reuses .ih-*. */
+.rp-list { display: flex; flex-direction: column; gap: var(--space-3); }
+.rp-card { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4) var(--space-5); }
+.rp-preview-trigger { display: block; width: 100%; background: transparent; border: 0; padding: 0; text-align: left; cursor: pointer; font: inherit; color: inherit; border-radius: var(--radius-md); }
+.rp-preview-trigger:hover { background: var(--color-surface-alt); }
+.rp-preview-trigger:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.rp-card-main { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.rp-name { color: var(--color-text); }
+.rp-actions { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+
+/* reuse three-dot styles from interview_history */
+.ih-menu-wrap { position: relative; }
+.ih-kebab { width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--color-text-secondary); cursor: pointer; font-size: 16px; }
+.ih-kebab:hover { background: var(--color-surface-alt); color: var(--color-text); border-color: var(--color-border); }
+.ih-kebab:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.ih-menu { position: absolute; right: 0; top: calc(100% + 4px); min-width: 170px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); box-shadow: var(--shadow-md); padding: 6px; z-index: 40; }
+.ih-menu[hidden] { display: none; }
+.ih-menu-item { display: flex; align-items: center; gap: 0.5rem; width: 100%; padding: 0.5rem 0.6rem; border: 0; background: transparent; border-radius: var(--radius-sm); font-size: var(--text-sm); color: var(--color-text); text-align: left; cursor: pointer; font-family: inherit; }
+.ih-menu-item:hover { background: var(--color-surface-alt); }
+.ih-menu-item:focus-visible { outline: 3px solid var(--color-focus); outline-offset: -1px; }
+.ih-menu-ico { width: 16px; text-align: center; color: var(--color-text-secondary); }
+.ih-menu-danger { color: var(--color-danger); }
+.ih-menu-danger:hover { background: var(--color-danger-soft); }
+
+/* preview dialog */
+.rp-dialog { border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 0; width: min(1000px, calc(100% - 2rem)); max-height: 92vh; box-shadow: var(--shadow-md); background: var(--color-surface); }
+.rp-dialog::backdrop { background: rgba(52, 60, 70, 0.45); }
+.rp-preview { display: flex; flex-direction: column; max-height: 92vh; }
+.rp-preview-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--color-border); }
+.rp-preview-title { margin: 0; font-size: 1.05rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-preview-tools { display: flex; gap: 6px; flex-shrink: 0; }
+.rp-preview-body { overflow: auto; background: var(--color-surface-alt); height: 72vh; padding: var(--space-3); }
+.rp-frame { width: 100%; height: 100%; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: #FFFEFC; transform-origin: top center; }
+
+/* rename/delete dialog */
+.ih-dialog { border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 0; max-width: 460px; width: calc(100% - 2rem); box-shadow: var(--shadow-md); }
+.ih-dialog::backdrop { background: rgba(52, 60, 70, 0.4); }
+.ih-dialog form { padding: var(--space-5); }
+.ih-dialog-title { margin: 0 0 var(--space-3); font-size: 1.1rem; }
+.ih-dialog-text { color: var(--color-text-secondary); line-height: 1.55; margin: 0 0 var(--space-4); }
+.ih-dialog-actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
+
+@media (max-width: 640px) {
+  .rp-actions { width: 100%; }
+  .ih-menu { right: 0; }
+}
+

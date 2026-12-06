@@ -10,6 +10,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link href="{{ url_for('static', filename='css/pages/landing.css') }}" rel="stylesheet">
+  <link rel="preload" as="image" href="{{ url_for('static', filename='images/mock-interview-hero.jpg') }}" fetchpriority="high">
+
 </head>
 <body class="landing">
 <header class="land-nav">
@@ -30,10 +32,11 @@
 </header>
 
 <main>
-  <section class="land-hero">
+  <section class="land-hero land-hero-photo" id="landHero"
+    style="background-image: url('{{ url_for("static", filename="images/mock-interview-hero.jpg") }}');">
     <div>
       <p class="eyebrow">AI mock interviewer platform</p>
-      <h1>Prepare for interviews with clarity and confidence.</h1>
+      <h1>Prepare for interviews with clarity and <span class="hl">confidence</span>.</h1>
       <p class="lede">Practice role-specific interviews, receive structured feedback on your answers, and track progress over time in a focused, professional workspace.</p>
       <div class="hero-cta">
         <a class="btn btn-primary" href="{{ url_for('auth.register') }}">Get started</a>

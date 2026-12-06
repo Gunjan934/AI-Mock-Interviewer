@@ -4,11 +4,11 @@
 /* ---- Camera setup (before interview) ---- */
 .camera-setup { margin-top: var(--space-4); border: 1px solid var(--color-border); border-left: 4px solid var(--color-primary); box-shadow: var(--shadow-sm); }
 .camera-setup-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
-.camera-setup-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--space-4); margin-top: var(--space-4); }
+.camera-setup-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 15px; margin-top: var(--space-4); }
 @media (max-width: 760px) { .camera-setup-grid { grid-template-columns: 1fr; } }
 
 .camera-preview-wrap { position: relative; aspect-ratio: 16 / 10; background: var(--color-surface-alt); border: 1px solid var(--color-border); border-radius: var(--radius-lg); overflow: hidden; }
-.camera-preview { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); background: #0B1626; }
+.camera-preview { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); background: #343C46; }
 .camera-preview-placeholder { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); color: var(--color-text-muted); font-size: var(--text-sm); text-align: center; padding: var(--space-4); background: var(--color-surface-alt); }
 
 .camera-setup-side { display: flex; flex-direction: column; gap: var(--space-2); }
@@ -19,13 +19,13 @@
 /* Camera status pill */
 .camera-status { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); font-weight: var(--weight-semibold); padding: 0.3rem 0.7rem; border-radius: 999px; border: 1px solid var(--color-border); background: var(--color-surface-alt); color: var(--color-text-secondary); }
 .camera-status-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--color-text-muted); flex-shrink: 0; }
-.camera-status[data-state="connected"] { background: var(--color-success-soft); color: var(--color-success); border-color: #CFE8DC; }
+.camera-status[data-state="connected"] { background: var(--color-success-soft); color: var(--color-success); border-color: #D7E0D5; }
 .camera-status[data-state="connected"] .camera-status-dot { background: var(--color-success); }
 .camera-status[data-state="pending"] .camera-status-dot { background: var(--color-warning); }
-.camera-status[data-state="error"] { background: var(--color-danger-soft); color: var(--color-danger); border-color: #F0D4D4; }
+.camera-status[data-state="error"] { background: var(--color-danger-soft); color: var(--color-danger); border-color: #E7DED4; }
 .camera-status[data-state="error"] .camera-status-dot { background: var(--color-danger); }
 
-.camera-permission-help { background: var(--color-warning-soft); border: 1px solid #EED9B8; color: #8A5A12; border-radius: var(--radius-md); padding: 0.7rem 0.9rem; font-size: var(--text-sm); margin: var(--space-2) 0 0; }
+.camera-permission-help { background: var(--color-warning-soft); border: 1px solid #E7DED4; color: #274D6D; border-radius: var(--radius-md); padding: 0.7rem 0.9rem; font-size: var(--text-sm); margin: var(--space-2) 0 0; }
 
 /* Consent */
 .camera-consent { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
@@ -36,8 +36,8 @@
 .camera-start-row .form-text { max-width: 60ch; }
 
 /* ---- Recording indicator ---- */
-.recording-indicator { display: inline-flex; align-items: center; gap: var(--space-2); margin-top: var(--space-3); padding: 0.4rem 0.85rem; border-radius: 999px; background: var(--color-danger-soft); border: 1px solid #F0D4D4; color: var(--color-danger); font-size: var(--text-sm); font-weight: var(--weight-semibold); }
-.recording-indicator.is-paused { background: var(--color-warning-soft); border-color: #EED9B8; color: var(--color-warning); }
+.recording-indicator { display: inline-flex; align-items: center; gap: var(--space-2); margin-top: var(--space-3); padding: 0.4rem 0.85rem; border-radius: 999px; background: var(--color-danger-soft); border: 1px solid #E7DED4; color: var(--color-danger); font-size: var(--text-sm); font-weight: var(--weight-semibold); }
+.recording-indicator.is-paused { background: var(--color-warning-soft); border-color: #E7DED4; color: var(--color-warning); }
 .rec-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--color-danger); flex-shrink: 0; animation: rec-pulse 1.4s ease-in-out infinite; }
 .recording-indicator.is-paused .rec-dot { background: var(--color-warning); animation: none; }
 .rec-time { font-variant-numeric: tabular-nums; font-weight: var(--weight-semibold); }
@@ -47,17 +47,17 @@
 
 /* ---- Notices ---- */
 .leave-notice, .incomplete-notice { margin-top: var(--space-3); padding: 0.7rem 0.95rem; border-radius: var(--radius-md); font-size: var(--text-sm); display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
-.leave-notice { background: var(--color-warning-soft); border: 1px solid #EED9B8; color: #8A5A12; }
+.leave-notice { background: var(--color-warning-soft); border: 1px solid #E7DED4; color: #274D6D; }
 .incomplete-notice { background: var(--color-surface-alt); border: 1px solid var(--color-border-strong); color: var(--color-text-secondary); }
 
 /* ---- Report / profile recording + monitoring ---- */
-.recording-panel video, .recording-video { width: 100%; max-width: 720px; border-radius: var(--radius-lg); border: 1px solid var(--color-border); background: #0B1626; margin-top: var(--space-3); }
+.recording-panel video, .recording-video { width: 100%; max-width: 720px; border-radius: var(--radius-lg); border: 1px solid var(--color-border); background: #343C46; margin-top: var(--space-3); }
 .recording-meta { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-2); align-items: center; }
 .monitoring-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-3); margin-top: var(--space-3); }
 .monitoring-count { background: var(--color-surface-alt); border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: var(--space-3); text-align: center; }
 .monitoring-count strong { display: block; font-size: var(--text-xl); color: var(--color-primary-dark); }
 .monitoring-count span { font-size: var(--text-xs); color: var(--color-text-secondary); }
-.monitoring-disclaimer { background: var(--color-primary-soft); border: 1px solid #C9D8E8; border-radius: var(--radius-md); padding: 0.8rem 1rem; font-size: var(--text-sm); color: var(--color-primary-dark); margin-top: var(--space-3); }
+.monitoring-disclaimer { background: var(--color-primary-soft); border: 1px solid #E7DED4; border-radius: var(--radius-md); padding: 0.8rem 1rem; font-size: var(--text-sm); color: var(--color-primary-dark); margin-top: var(--space-3); }
 .event-table { width: 100%; border-collapse: collapse; margin-top: var(--space-3); font-size: var(--text-sm); }
 .event-table th, .event-table td { text-align: left; padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--color-border); }
 .event-table th { color: var(--color-text-secondary); font-weight: var(--weight-semibold); font-size: var(--text-xs); text-transform: uppercase; letter-spacing: var(--tracking-caps); }
@@ -76,7 +76,7 @@
 .recordings-empty { color: var(--color-text-secondary); font-size: var(--text-sm); padding: var(--space-3) 0; }
 
 /* ---- Side-by-side interview room layout ---- */
-.room-layout { display: grid; grid-template-columns: minmax(0,1fr) 340px; gap: var(--space-4); margin-top: var(--space-4); align-items: start; }
+.room-layout { display: grid; grid-template-columns: minmax(0, 70fr) minmax(0, 28fr); gap: 15px; margin-top: var(--space-4); align-items: start; }
 @media (max-width: 900px) { .room-layout { grid-template-columns: 1fr; } }
 .room-main { min-width: 0; }
 .room-side { display: flex; flex-direction: column; gap: var(--space-3); position: sticky; top: var(--space-4); }
@@ -85,8 +85,8 @@
 
 /* camera panel */
 .camera-panel-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-2); }
-.camera-preview-active { width: 100%; aspect-ratio: 16/10; object-fit: cover; transform: scaleX(-1); border-radius: var(--radius-md); background: #0B1626; }
-.camera-preview-screen { margin-top: var(--space-2); transform: none; aspect-ratio: auto; max-height: 200px; object-fit: contain; background: #0B1626; }
+.camera-preview-active { width: 100%; aspect-ratio: 16/10; object-fit: cover; transform: scaleX(-1); border-radius: var(--radius-md); background: #343C46; }
+.camera-preview-screen { margin-top: var(--space-2); transform: none; aspect-ratio: auto; max-height: 200px; object-fit: contain; background: #343C46; }
 
 /* screen sharing */
 .screen-share { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
@@ -108,3 +108,107 @@
 .monitoring-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; font-size: var(--text-sm); }
 .monitoring-list li { padding: 0.25rem 0; border-bottom: 1px solid var(--color-border); color: var(--color-text-secondary); }
 .monitoring-list li:last-child { border-bottom: 0; }
+
+
+
+/* ================= Reference-exact sizing (1672x941 design) ================= */
+:root { --ivy-ivory:#F6F1EA; --ivy-card:#FFFEFC; --ivy-sand:#E9DED1; --ivy-nude:#D8C5B5; --ivy-charcoal:#343C46; --ivy-border:#E7DED4; --ivy-blue:#315F85; --ivy-olive:#78845B; --ivy-green:#4E8B5B; }
+.room-shell { max-width: none; width: 100%; }
+.room-shell, body { background: var(--ivy-ivory); }
+
+.interview-header.room-header { min-height: 105px; border-bottom: 1px solid var(--ivy-border); border-radius: 0; box-shadow: none; background: var(--ivy-ivory); margin-bottom: 0; padding: 0 var(--space-5); }
+.room-layout { margin-top: 25px; gap: 15px; grid-template-columns: minmax(0,70fr) minmax(0,28fr); }
+
+.room-brand-name { font-family: Georgia, 'Times New Roman', serif; font-weight: 700; color: var(--ivy-blue); }
+.room-interview-title { font-family: Georgia, 'Times New Roman', serif; font-weight: 600; color: var(--ivy-charcoal); }
+.q-card .q-text, .question-focus .q-text { font-family: Georgia, 'Times New Roman', serif; font-weight: 700; color: var(--ivy-charcoal); }
+.answer-label { font-family: Georgia, 'Times New Roman', serif; font-weight: 700; color: var(--ivy-charcoal); }
+.section-title { font-family: Georgia, 'Times New Roman', serif; }
+.room-question-progress { letter-spacing: 0.08em; }
+
+.q-card, .a-card, .monitoring-panel, .answer-workspace { background: var(--ivy-card); border-color: var(--ivy-border); }
+.q-badge-technical { background: var(--ivy-blue); border-color: var(--ivy-blue); color:#FFFEFC; }
+.q-badge-difficulty { background: var(--ivy-sand); border-color: var(--ivy-nude); color: var(--ivy-charcoal); }
+.btn-skip { background: var(--ivy-sand); border-color: var(--ivy-nude); color: var(--ivy-charcoal); }
+.btn-submit { background: var(--ivy-blue); border-color: var(--ivy-blue); color:#FFFEFC; }
+
+.question-focus { border-radius: 16px; min-height: 250px; }
+.q-card { border-radius: 16px; }
+
+.answer-workspace { border-radius: 16px; min-height: 475px; display: flex; flex-direction: column; }
+.answer-textarea { height: 200px; min-height: 200px; border-radius: 14px; border-color: #D7D4CE; padding-bottom: 4rem; }
+.answer-input-wrap { position: relative; }
+.answer-actions-primary { margin-top: auto; }
+.room-nav { display: flex; justify-content: flex-start; }
+.answer-workspace form.answer-form { display: flex; flex-direction: column; flex: 1; }
+
+.monitoring-panel { border-radius: 16px; }
+.camera-preview-active { height: 300px; border-radius: 14px; }
+.live-dot { background: var(--ivy-green); }
+.status-dot { background: #B9B0A6; }
+.mon-state.is-active .status-dot, .mon-state[data-active='true'] .status-dot { background: var(--ivy-green); }
+.mon-state.is-active, .mon-state[data-active='true'] { color: var(--ivy-olive); }
+.live-badge { background: rgba(52,60,70,0.82); color:#FFFEFC; }
+.mon-info-box { background: #EFF3EA; border-color: #D7E0CE; border-radius: 12px; }
+
+.mic-toggle { border-radius: 999px; }
+.mic-toggle.is-listening { background: var(--ivy-blue); color:#FFFEFC; border-color: var(--ivy-blue); }
+/* subtle pulsing microphone indicator while speech recognition is actually listening */
+.mic-toggle.is-listening { animation: micPulse 1.4s ease-in-out infinite; }
+@keyframes micPulse { 0%,100% { box-shadow: 0 0 0 0 rgba(49,95,133,.45); } 50% { box-shadow: 0 0 0 5px rgba(49,95,133,0); } }
+
+@media (max-width: 1024px) { .room-layout { grid-template-columns: minmax(0,68fr) minmax(0,32fr); } }
+@media (max-width: 900px) { .room-layout { grid-template-columns: 1fr; gap: 12px; } .answer-workspace { min-height: 0; } .interview-header.room-header { min-height: 0; padding: var(--space-3) var(--space-4); } }
+
+/* ================= Prepare page redesign (camera/mic/screen/consent only) ================= */
+.camera-setup.prepare-page { margin-top: 15px; border-radius: 16px; }
+.prepare-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-3); flex-wrap: wrap; padding-bottom: var(--space-3); border-bottom: 1px solid var(--color-border); margin-bottom: var(--space-3); }
+.prepare-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 15px; margin-bottom: var(--space-3); }
+.prepare-col { background: var(--color-surface-alt); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: var(--space-3); min-width: 0; }
+.prepare-camera { grid-row: span 2; }
+.prepare-section-label { margin: 0 0 var(--space-2); font-size: var(--text-sm); font-weight: var(--weight-semibold); color: var(--color-primary-dark, var(--color-primary)); letter-spacing: 0.02em; }
+.prepare-preview { aspect-ratio: 16/10; border-radius: var(--radius-md); min-height: 220px; }
+.prepare-row { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; margin-top: var(--space-2); }
+.prepare-note { color: var(--color-text-secondary); font-size: var(--text-sm); line-height: 1.5; margin: var(--space-1) 0; }
+.mic-prep-status { font-size: var(--text-sm); font-weight: var(--weight-semibold); margin: var(--space-2) 0 var(--space-1); color: var(--color-text-secondary); }
+.mic-prep-status[data-state="granted"], .mic-prep-status[data-state="active"] { color: var(--color-success, #4E8B5B); }
+.mic-prep-status[data-state="denied"], .mic-prep-status[data-state="unavailable"] { color: var(--color-danger); }
+.mic-level { height: 8px; width: 100%; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 999px; overflow: hidden; margin: var(--space-2) 0; }
+.mic-level-bar { display: block; height: 100%; width: 0%; background: var(--color-primary); transition: width 0.08s linear; }
+.prepare-screen-preview { width: 100%; max-height: 140px; object-fit: contain; margin-top: var(--space-2); border-radius: var(--radius-md); background: #343C46; }
+
+/* Compact consent */
+.prepare-consent { margin-top: 0; padding-top: var(--space-3); border-top: 1px solid var(--color-border); }
+.prepare-consent .prepare-rules { margin: var(--space-2) 0 var(--space-3); padding-left: 1.1rem; display: grid; grid-template-columns: 1fr 1fr; gap: 4px var(--space-4); font-size: var(--text-sm); line-height: 1.45; color: var(--color-text-secondary); max-height: 150px; overflow-y: auto; }
+.prepare-consent .prepare-rules li { margin-bottom: 4px; }
+
+/* Start */
+.camera-start-row.prepare-start { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--color-border); align-items: center; }
+.prepare-start-btn { font-size: var(--text-base, 1rem); padding: 0.7rem 1.4rem; }
+
+/* answer integrity notices */
+.answer-integrity-note { font-size: var(--text-xs); color: var(--color-text-secondary); margin: var(--space-1) 0; line-height: 1.5; }
+.paste-notice { background: var(--color-warning-soft, #F3E9DC); border: 1px solid var(--color-warning, #D8C5B5); color: #274D6D; border-radius: var(--radius-md); padding: 0.5rem 0.75rem; font-size: var(--text-sm); margin: var(--space-1) 0; }
+
+/* Screen sharing status colors */
+.camera-status[data-state="sharing"] { background: var(--color-success-soft); color: var(--color-success); border-color: #D7E0D5; }
+.camera-status[data-state="sharing"] .camera-status-dot { background: var(--color-success); }
+.camera-status[data-state="pending"] { background: var(--color-warning-soft); color: var(--color-warning); }
+.camera-status[data-state="denied"], .camera-status[data-state="insecure"], .camera-status[data-state="unsupported"] { background: var(--color-danger-soft); color: var(--color-danger); border-color: #E7DED4; }
+.camera-status[data-state="stopped"], .camera-status[data-state="not_enabled"] .camera-status-dot { background: var(--color-text-muted); }
+
+/* Responsive: natural scrolling on smaller screens */
+@media (max-width: 980px) {
+  .prepare-grid { grid-template-columns: 1fr; }
+  .prepare-camera { grid-row: auto; }
+  .prepare-consent .prepare-rules { grid-template-columns: 1fr; max-height: none; }
+  .camera-setup.prepare-page { }
+}
+@media (prefers-reduced-motion: reduce) { .mic-level-bar { transition: none; } }
+
+/* Hide interview-monitoring card on the prepare page; reveal only when the
+   interview has started. UI-only; monitoring functionality is unchanged. */
+.camera-setup.prepare-page { }
+.room-side { display: none; }
+.room-shell.interview-started .room-side { display: flex; }
+@media (max-width: 900px) { .room-shell.interview-started .room-side { display: block; } }

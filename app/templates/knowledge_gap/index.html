@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% import "components/macros.html" as ui %}
+{% block title %}Knowledge Gap Detector · Intervia{% endblock %}
+{% block crumb %}Knowledge Gap Detector{% endblock %}
+{% block head %}<link href="{{ url_for('static', filename='css/pages/knowledge_gap.css') }}" rel="stylesheet">{% endblock %}
+{% block content %}
+
+<section class="kg-hero">
+  <p class="eyebrow">RAG-powered preparation</p>
+  <h1 class="page-title">Discover Your Interview Knowledge Gaps</h1>
+  <p class="page-sub">Understand how your skills and experience align with your target job. Identify missing concepts, explore personalized learning recommendations and prepare with confidence.</p>
+</section>
+
+<div class="kg-landing">
+  <form class="panel panel-pad kg-form" method="post" action="{{ url_for('knowledge_gap.analyze') }}"
+        enctype="multipart/form-data" id="kgAnalyzeForm" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <div class="kg-form-head">
+      <h2 class="section-title">New analysis</h2>
+      <p class="form-text">Resume + job description are enough for a basic analysis. Supporting documents improve the evidence available to the RAG system.</p>
+    </div>
+
+    <div class="kg-field">
+      <label class="form-label" for="kgResume">Resume <span class="form-text">required · PDF or DOCX</span></label>
+      <label class="kg-dropzone" for="kgResume" data-dropzone>
+        <span class="kg-dropzone-mark" aria-hidden="true">{{ ui.icon('upload', 'ico') }}</span>
+        <span class="kg-dropzone-title">Drop your resume here or <span class="kg-browse">browse</span></span>
+        <span class="form-text">PDF or DOCX · up to 5 MB</span>
+        <span class="kg-file-name" data-file-name="resume">No file selected</span>
+        <input class="kg-file-input" type="file" id="kgResume" name="resume" accept=".pdf,.docx" required>
+      </label>
+    </div>
+
+    <div class="kg-field">
+      <label class="form-label" for="kgJobDescription">Target job description <span class="form-text">required</span></label>
+      <textarea class="form-control" id="kgJobDescription" name="job_description" rows="9"
+                placeholder="Paste the full job description here: responsibilities, required skills, preferred skills, experience..." required minlength="50"></textarea>
+      <p class="form-text">The more complete the description, the more accurate the requirement extraction.</p>
+    </div>
+
+    <div class="kg-field">
+      <label class="form-label" for="kgJobTitle">Target role title <span class="form-text">optional</span></label>
+      <input class="form-control" type="text" id="kgJobTitle" name="job_title" maxlength="255"
+             placeholder="e.g. Python AI/ML Engineer">
+    </div>
+
+    <div class="kg-field">
+      <label class="form-label" for="kgSupporting">Supporting documents <span class="form-text">optional · up to {{ max_supporting }} files</span></label>
+      <label class="kg-dropzone kg-dropzone--compact" for="kgSupporting" data-dropzone>
+        <span class="kg-dropzone-mark" aria-hidden="true">{{ ui.icon('doc', 'ico') }}</span>
+        <span class="kg-dropzone-title">Project reports, technical docs or learning notes</span>
+        <span class="form-text">PDF, DOCX, TXT or Markdown · you can select several files</span>
+        <span class="kg-file-name" data-file-name="supporting">No files selected</span>
+        <input class="kg-file-input" type="file" id="kgSupporting" name="supporting_documents"
+               accept=".pdf,.docx,.txt,.md,.markdown" multiple>
+      </label>
+    </div>
+
+    <div class="kg-form-actions">
+      <button class="btn btn-primary btn-lg" type="submit" id="kgAnalyzeBtn">
+        <span class="kg-btn-label">Analyze My Skills</span>
+        <span class="kg-btn-loading" hidden><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Analyzing your documents…</span>
+      </button>
+      <span class="form-text">Analysis runs in one pass: extraction → chunking → embeddings → retrieval → gap report.</span>
+    </div>
+  </form>
+
+  <aside class="kg-recent panel panel-pad" aria-label="Recent analyses">
+    <div class="section-header">
+      <h2 class="section-title">Recent analyses</h2>
+      {% if analyses %}<a class="kg-view-all" href="{{ url_for('knowledge_gap.history') }}">View all</a>{% endif %}
+    </div>
+    {% if analyses %}
+      <ul class="kg-recent-list">
+        {% for a in analyses %}
+        <li class="kg-recent-item">
+          <a class="kg-recent-main" href="{{ url_for('knowledge_gap.report', analysis_id=a.id) }}">
+            <span class="kg-recent-title">{{ a.title or a.target_role or "Untitled analysis" }}</span>
+            <span class="kg-recent-meta">
+              {% if a.created_at %}{{ a.created_at.strftime("%b %d, %Y") }} · {% endif %}
+              {% if a.status == 'COMPLETED' %}{{ a.readiness_score|round(0)|int }}% preparation estimate{% else %}{{ a.status|title }}{% endif %}
+            </span>
+          </a>
+          {% if a.status == 'COMPLETED' %}
+          <span class="kg-score-mini" aria-label="Preparation estimate {{ a.readiness_score|round(0)|int }} percent">{{ a.readiness_score|round(0)|int }}%</span>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <div class="kg-empty">
+        <div class="empty-mark" aria-hidden="true">{{ ui.icon('search', 'ico') }}</div>
+        <h4>No analyses yet</h4>
+        <p>Upload your resume and paste a job description to see your first knowledge gap report.</p>
+      </div>
+    {% endif %}
+  </aside>
+</div>
+
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/knowledge_gap.js') }}"></script>{% endblock %}

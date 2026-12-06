@@ -100,20 +100,33 @@ _MODE_PROMPT_FIRST = {
 
 def _question_spec(q: dict, *, source: str = SessionQuestion.SOURCE_AI) -> dict:
     keywords = (q.get("expected_concepts") or [])[:6]
+    meta = {
+        "category": q.get("category", ""),
+        "difficulty": q.get("difficulty", ""),
+        "skill": q.get("skill", ""),
+        "reason": q.get("reason", ""),
+        "expected_concepts": q.get("expected_concepts", []),
+        "question_type": q.get("question_type", ""),
+        "evaluation_focus": q.get("evaluation_focus", ""),
+    }
+    # JD-specificity annotations (optional; never invented)
+    if q.get("jd_topic"):
+        meta["jd_topic"] = q.get("jd_topic", "")
+    if q.get("role_family"):
+        meta["role_family"] = q.get("role_family", "")
+    if q.get("competency"):
+        meta["competency"] = q.get("competency", "")
+    # Structured coding-problem presentation (title/statement/input/output/
+    # constraints/examples/approach/difficulty); question_text remains a
+    # self-contained rendering so nothing depends on this key.
+    if q.get("coding_problem"):
+        meta["coding_problem"] = q.get("coding_problem")
     return {
         "question_id": None,
         "question_text": q["question"],
         "keywords": keywords,
         "source": source,
-        "ai_metadata": {
-            "category": q.get("category", ""),
-            "difficulty": q.get("difficulty", ""),
-            "skill": q.get("skill", ""),
-            "reason": q.get("reason", ""),
-            "expected_concepts": q.get("expected_concepts", []),
-            "question_type": q.get("question_type", ""),
-            "evaluation_focus": q.get("evaluation_focus", ""),
-        },
+        "ai_metadata": meta,
     }
 
 
@@ -199,6 +212,14 @@ def prepare_ai_first_question(session, ai_service) -> list[dict]:
     difficulty = session.difficulty
     if difficulty == "adaptive":
         difficulty = "standard"  # first question of an adaptive session
+    num_questions = session.num_questions or 1
+    # Scalable role-aware slot plan (adapts to JD + category + count).
+    from app.ai.services.role_analysis import question_focus_for
+    question_focus = question_focus_for(
+        context.get("role_family", ""), 0,
+        category=session.category, num_questions=num_questions,
+        jd_skills=context.get("jd_required_skills_list") or [],
+    )
     context.update({
         "topic": getattr(session, "topic", "") or "(none)",
         "difficulty": difficulty,
@@ -206,6 +227,13 @@ def prepare_ai_first_question(session, ai_service) -> list[dict]:
         "skills": context.get("skills", ""),
         "jd_requirements": context.get("jd_requirements", ""),
         "jd_title": context.get("jd_title", ""),
+        "mode": mode,
+        "num_questions": str(num_questions),
+        "main_answered": "0",
+        "questions_remaining": str(max(num_questions - 1, 0)),
+        "covered_topics": "(none)",
+        "question_focus": question_focus,
+        "experience_level": difficulty,
     })
     # Optional RAG-grounded generation (separate controlled feature).
     rag_spec = _try_rag_question(session, ai_service, difficulty=difficulty, mode="first")
@@ -230,27 +258,75 @@ def prepare_ai_first_question(session, ai_service) -> list[dict]:
     return [_question_spec(q)]
 
 
+def _local_adaptive_difficulty(current_difficulty: str, overall: float | None) -> str:
+    """Adaptive difficulty WITHOUT an extra NVIDIA call.
+
+    We already have the authoritative backend-computed `overall` (0-5) from
+    the answer evaluator. Use it to nudge difficulty one level at most, same
+    ladder as `agent.suggest_difficulty`. Feature preserved; speed improved.
+    """
+    ladder = ["beginner", "standard", "challenging"]
+    cur = current_difficulty if current_difficulty in ladder else "standard"
+    idx = ladder.index(cur)
+    try:
+        score = float(overall) if overall is not None else 2.5
+    except (TypeError, ValueError):
+        score = 2.5
+    if score >= 4.0 and idx < len(ladder) - 1:
+        idx += 1
+    elif score <= 2.0 and idx > 0:
+        idx -= 1
+    return ladder[idx]
+
+
 def _next_main_question(session, ai_service, *, last_answer: str,
                         overall: float,
-                        current_difficulty: str) -> dict:
+                        current_difficulty: str,
+                        candidate_context: dict | None = None) -> dict:
     """Generate exactly ONE next main question (adaptive difficulty applied)."""
     _require_ai(ai_service)
     difficulty = current_difficulty
     if session.difficulty == "adaptive":
-        difficulty = suggest_difficulty(
-            ai_service, category=session.category,
-            current_difficulty=current_difficulty,
-            candidate_answer=last_answer, overall=overall,
-            fallback=current_difficulty,
-        )
+        # No extra NVIDIA call: reuse the evaluator's authoritative `overall`.
+        difficulty = _local_adaptive_difficulty(current_difficulty, overall)
     asked_texts = _asked_texts(session)
-    context = _base_context(session, asked_texts=asked_texts)
+    if candidate_context is not None:
+        context = dict(candidate_context)
+        context["asked_questions"] = asked_texts
+    else:
+        context = _base_context(session, asked_texts=asked_texts)
+    # Intelligent question distribution: which category slot is this question,
+    # and which topics have already been covered (avoid repeats)?
+    num_questions = session.num_questions or 1
+    main_answered = sum(1 for t in session.turns if t.answer is not None and not t.is_follow_up)
+    asked_main = [t for t in session.turns if not t.is_follow_up]
+    covered = sorted({
+        str((t.ai_metadata or {}).get("skill", "")).strip()
+        for t in asked_main if (t.ai_metadata or {}).get("skill")
+    } | {
+        str((t.ai_metadata or {}).get("jd_topic", "")).strip()
+        for t in asked_main if (t.ai_metadata or {}).get("jd_topic")
+    })
+    # current index = number of main questions already created (this next one)
+    slot_index = len(asked_main)
+    from app.ai.services.role_analysis import question_focus_for
+    question_focus = question_focus_for(
+        context.get("role_family", ""), slot_index,
+        category=session.category, num_questions=num_questions,
+        jd_skills=context.get("jd_required_skills_list") or [],
+    )
     context.update({
         "topic": getattr(session, "topic", "") or "(none)",
         "mode": getattr(session, "ai_interview_type", None) or "general",
         "difficulty": difficulty,
         "last_answer": " ".join(str(last_answer or "").split())[:2000],
         "exclude_questions": "/// ".join(asked_texts) or "(none)",
+        "num_questions": str(num_questions),
+        "main_answered": str(max(main_answered + 1, slot_index)),
+        "questions_remaining": str(max(num_questions - slot_index - 1, 0)),
+        "covered_topics": ", ".join(covered) if covered else "(none)",
+        "question_focus": question_focus,
+        "experience_level": difficulty,
     })
     # Optional RAG-grounded generation (separate controlled feature).
     rag_spec = _try_rag_question(session, ai_service, difficulty=difficulty, mode="next", last_answer=last_answer)
@@ -278,7 +354,8 @@ def _asked_texts(session) -> list[str]:
 
 
 def append_next_ai_question(session, ai_service, *, reference_turn,
-                            last_answer: str, overall: float):
+                            last_answer: str, overall: float,
+                            candidate_context: dict | None = None):
     """Generate one next AI question and append it to the session.
 
     This is the shared "advance" step for the three places that move an AI
@@ -299,6 +376,7 @@ def append_next_ai_question(session, ai_service, *, reference_turn,
     spec = _next_main_question(
         session, ai_service,
         last_answer=last_answer, overall=overall, current_difficulty=difficulty,
+        candidate_context=candidate_context,
     )
     turn = SessionQuestion(
         session_id=session.id,
@@ -314,7 +392,10 @@ def append_next_ai_question(session, ai_service, *, reference_turn,
 
 
 def advance_ai_interview(session, ai_service, *, current_turn,
-                         answer_text: str, overall: float) -> dict:
+                         answer_text: str, overall: float,
+                         candidate_context: dict | None = None,
+                         verification_hint: str = "",
+                         verify_understanding: bool = False) -> dict:
     """One-step AI orchestration after an answer has been saved & scored.
 
     Returns a dict describing what happened:
@@ -334,6 +415,9 @@ def advance_ai_interview(session, ai_service, *, current_turn,
     decision = safe_agent_decision(
         ai_service, session, current_turn, answer_text,
         overall_for_adaptive=overall,
+        candidate_context=candidate_context,
+        verification_hint=verification_hint,
+        verify_understanding=verify_understanding,
     )
     if decision.get("fallback") and not getattr(ai_service, "configured", False):
         # AI unavailable right now: proceed with a locally-generated next
@@ -365,7 +449,8 @@ def advance_ai_interview(session, ai_service, *, current_turn,
     if cur_diff == "adaptive":
         cur_diff = "standard"
     spec = _next_main_question(session, ai_service, last_answer=answer_text,
-                               overall=overall, current_difficulty=cur_diff)
+                               overall=overall, current_difficulty=cur_diff,
+                               candidate_context=candidate_context)
     new_seq = max((t.sequence for t in session.turns), default=-1) + 1
     turn = SessionQuestion(
         session_id=session.id, question_id=None, sequence=new_seq,
@@ -410,7 +495,10 @@ def follow_ups_used_on(session, current_turn) -> int:
 
 
 def safe_agent_decision(ai_service, session, turn, answer_text: str, *,
-                      overall_for_adaptive: float | None = None) -> dict:
+                      overall_for_adaptive: float | None = None,
+                      candidate_context: dict | None = None,
+                      verification_hint: str = "",
+                      verify_understanding: bool = False) -> dict:
     """Validated agent decision with a safe default — never raises.
 
     Default is NEXT_QUESTION, or FINISH when no main questions remain.
@@ -436,6 +524,17 @@ def safe_agent_decision(ai_service, session, turn, answer_text: str, *,
                 "reason": "AI agent unavailable; moving on.", "fallback": True}
     limit = int(current_app.config.get("AI_MAX_FOLLOW_UPS", 2))
     try:
+        # JD-primary context for follow-up relevance (ownership-scoped).
+        # Reuse prebuilt per-request context when provided (no duplicate DB
+        # queries / context rebuilds); user-scoped, never cross-candidate.
+        jd_ctx = candidate_context or _base_context(
+            session, asked_texts=[t.question_text for t in session.turns])
+        meta = turn.ai_metadata or {}
+        hint = verification_hint or ""
+        if verify_understanding and not hint:
+            hint = ("Evaluator flagged this answer as generic/memorized, lacking "
+                    "reasoning, or matching reference material; verify the "
+                    "candidate can explain the concept in their own words.")
         decision = agent_decide(
             ai_service,
             category=session.category, role=session.role,
@@ -451,6 +550,13 @@ def safe_agent_decision(ai_service, session, turn, answer_text: str, *,
             main_answered=main_answered,
             questions_remaining=len(remaining_main),
             mode=getattr(session, "ai_interview_type", None) or "general",
+            jd_title=jd_ctx.get("jd_title", ""),
+            jd_requirements=jd_ctx.get("jd_requirements", ""),
+            role_profile=jd_ctx.get("role_profile", ""),
+            role_family_label=jd_ctx.get("role_family_label", ""),
+            question_type=str(meta.get("question_type", "")),
+            skill=str(meta.get("skill", "")),
+            reason_hint=hint,
         )
     except (AIProviderError, AIValidationError) as exc:
         logger.warning("Agent decision failed; safe default code=%s",

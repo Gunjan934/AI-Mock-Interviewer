@@ -1,10 +1,11 @@
 import json
 import logging
 import os
+import time
 import uuid
 from datetime import datetime, timezone
 
-from flask import Blueprint, current_app, flash, jsonify, redirect, render_template, request, send_file, url_for
+from flask import Blueprint, Response, current_app, flash, jsonify, redirect, render_template, request, send_file, url_for
 from flask_login import current_user, login_required
 
 from app.extensions import db
@@ -162,11 +163,61 @@ def setup():
 @bp.route("/<int:session_id>/start", methods=["GET", "POST"])
 @login_required
 def start(session_id: int):
+    """Start the interview.
+
+    CAMERA IS MANDATORY. A plain GET (e.g. setup redirect) does NOT activate
+    the session; it lands on the camera/consent check. The session is only
+    activated on POST after the client confirms:
+      - a live camera MediaStream is available (camera_ready=1), AND
+      - interview consent is accepted (consent=1).
+
+    The server cannot itself inspect a browser MediaStream; it validates the
+    required interview STATE (explicit confirmation + consent + not already
+    started) and records it server-side. The answer route then requires
+    STATUS_ACTIVE, so the requirement can't be bypassed by editing frontend
+    state alone. Microphone and screen sharing remain OPTIONAL (existing
+    consent/permission requirements preserved).
+    """
     session = InterviewSession.query.filter_by(id=session_id, user_id=current_user.id).first_or_404()
-    if session.status == STATUS_CREATED:
-        session.status = STATUS_ACTIVE
-        session.started_at = datetime.now(timezone.utc)
-        db.session.commit()
+    if request.method == "POST":
+        data = _request_json_or_form()
+        wants_json = request.is_json or request.headers.get("X-Requested-With") == "XMLHttpRequest" \
+            or (request.accept_mimetypes.best or "") == "application/json"
+        camera_ready = _as_bool(data.get("camera_ready")) or _as_bool(data.get("cameraReady"))
+        consent = _as_bool(data.get("consent")) or _as_bool(data.get("camera_consent")) or _as_bool(data.get("consent_accepted"))
+        camera_stream_ok = _as_bool(data.get("camera_stream_ok", data.get("cameraStreamOk", True)))
+        pending = []
+        if not camera_ready:
+            pending.append("Enable your camera (a live video stream is required).")
+        if not camera_stream_ok:
+            pending.append("A valid camera stream is unavailable; reconnect your camera.")
+        if not consent:
+            pending.append("Accept the interview consent and rules.")
+        if pending:
+            # Cannot start without camera + consent.
+            if wants_json:
+                return jsonify({"ok": False, "error": "; ".join(pending),
+                                "pending_requirements": pending, "code": "camera_or_consent_required"}), 400
+            for p in pending:
+                flash(p, "danger")
+            return redirect(url_for("interview.room", session_id=session.id))
+        if session.status == STATUS_CREATED:
+            session.status = STATUS_ACTIVE
+            session.started_at = datetime.now(timezone.utc)
+            # persist server-side that required device-check + consent passed
+            try:
+                session.camera_verified_at = datetime.now(timezone.utc)
+                session.consent_accepted_at = datetime.now(timezone.utc)
+                session.mic_ready = _as_bool(data.get("mic_ready") or data.get("micReady"))
+                session.screen_sharing = _as_bool(data.get("screen_sharing") or data.get("screenSharing"))
+            except Exception:
+                pass
+            db.session.commit()
+        if wants_json:
+            return jsonify({"ok": True, "session_id": session.id,
+                            "redirect": url_for("interview.room", session_id=session.id)})
+        return redirect(url_for("interview.room", session_id=session.id))
+    # GET: show the camera/consent check; do not activate here.
     return redirect(url_for("interview.room", session_id=session.id))
 
 
@@ -222,9 +273,99 @@ def room(session_id: int):
                            follow_up_count=follow_up_count, ai_error=ai_error)
 
 
+def _env_float_safe(value, default: float) -> float:
+    try:
+        return float(value) if value not in (None, "") else float(default)
+    except (TypeError, ValueError):
+        return float(default)
+
+
+def _parse_interaction_signals(form) -> dict:
+    """Extract non-invasive integrity signals sent by the client.
+
+    We never read clipboard CONTENTS. Only event metadata (counts/timestamps)
+    is accepted. Treat as evidence, never proof of cheating.
+    """
+    signals: dict = {}
+    raw = form.get("integrity_json") or form.get("interaction_signals_json")
+    if raw:
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict):
+                signals.update(parsed)
+        except (ValueError, TypeError):
+            pass
+    # flat fields
+    for key in ("paste_count", "answer_duration_seconds", "typing_detected",
+                "speech_to_text_used", "edited_after_paste", "screen_sharing_active"):
+        if key in form:
+            signals[key] = form.get(key)
+    paste_events = signals.get("paste_events")
+    if isinstance(paste_events, list):
+        # strip any accidentally-included content fields; keep timestamps only
+        cleaned = []
+        for ev in paste_events:
+            if isinstance(ev, dict):
+                cleaned.append({
+                    "timestamp_ms": ev.get("timestamp_ms") or ev.get("at"),
+                    "source": str(ev.get("source") or "answer_field")[:32],
+                })
+        signals["paste_events"] = cleaned
+        signals["paste_count"] = len(cleaned)
+    # never accept clipboard contents
+    signals.pop("clipboard", None)
+    signals.pop("clipboard_text", None)
+    return signals
+
+
+def _record_monitoring(session, event_type: str, *, label=None, meta=None, source="browser",
+                       turn=None, timestamp_seconds=None) -> None:
+    """Insert an InterviewMonitoringEvent (recording not required)."""
+    try:
+        from app.models.interview_monitoring_event import InterviewMonitoringEvent
+
+        db.session.add(InterviewMonitoringEvent(
+            user_id=current_user.id, interview_session_id=session.id,
+            event_type=str(event_type)[:64], label=str(label or event_type)[:128],
+            source=str(source or "browser")[:32], timestamp_seconds=timestamp_seconds,
+            meta=meta or None,
+        ))
+    except Exception as exc:  # noqa: BLE001 - monitoring never breaks answering
+        logger.warning("monitoring insert failed (non-fatal): %s", exc)
+
+
+def _record_paste_events(session, turn, signals: dict) -> None:
+    """Record paste attempts (never clipboard contents)."""
+    paste_events = signals.get("paste_events") or []
+    count = signals.get("paste_count")
+    if not paste_events and count:
+        try:
+            paste_events = [{} for _ in range(int(count))]
+        except (TypeError, ValueError):
+            paste_events = [{}]
+    if not paste_events and signals.get("paste_attempted"):
+        paste_events = [{}]
+    for ev in paste_events:
+        _record_monitoring(
+            session, "answer_paste", label="Candidate pasted into answer field",
+            meta={"turn_id": turn.id, "timestamp_ms": (ev or {}).get("timestamp_ms"),
+                  "note": "Paste recorded as evidence; not proof of cheating."},
+            source="browser", turn=turn,
+        )
+    if signals.get("screen_sharing_active"):
+        _record_monitoring(session, "screen_sharing_active_during_answer", label="Screen sharing active while answering",
+                           meta={"turn_id": turn.id, "note": "Evidence only; not proof; cannot verify what is visible on the shared screen."}, source="screen")
+    if paste_events:
+        _record_monitoring(
+            session, "answer_paste_blocked", label="Paste restricted/monitored per interview rules",
+            meta={"turn_id": turn.id, "count": len(paste_events)}, source="browser", turn=turn,
+        )
+
+
 @bp.route("/<int:session_id>/answer", methods=["POST"])
 @login_required
 def answer(session_id: int):
+    _t_started = time.perf_counter()
     session = InterviewSession.query.filter_by(id=session_id, user_id=current_user.id).first_or_404()
     if session.status == STATUS_PAUSED:
         flash("Interview is paused. Resume to continue.", "warning")
@@ -242,17 +383,49 @@ def answer(session_id: int):
     skipped = bool(request.form.get("skipped"))
     idem = (request.form.get("idempotency_key") or "").strip() or uuid.uuid4().hex
     turn = SessionQuestion.query.filter_by(id=turn_id, session_id=session.id).first_or_404()
-    if turn.answer:  # idempotent retry
+    if turn.answer:  # idempotent retry (duplicate submission)
         return redirect(url_for("interview.room", session_id=session.id))
+    # Idempotency-key de-dup (covers double-click + retry racing the first
+    # request): an already-recorded answer with this key is a no-op.
+    if idem:
+        dup = (CandidateAnswer.query.filter_by(idempotency_key=idem).first())
+        if dup is not None:
+            # confirm it belongs to this session before no-op
+            owned_turn = SessionQuestion.query.filter_by(id=dup.turn_id, session_id=session.id).first()
+            if owned_turn is not None:
+                return redirect(url_for("interview.room", session_id=session.id))
     if not skipped and len(text) < 1:
         flash("Write an answer or press Skip.", "danger")
         return redirect(url_for("interview.room", session_id=session.id))
-    ans = CandidateAnswer(turn_id=turn.id, answer_text=text, skipped=skipped, idempotency_key=idem)
-    db.session.add(ans)
-    db.session.flush()
+
+    # --- interview-integrity signals (non-invasive; evidence, not proof) ---
+    interaction_signals = _parse_interaction_signals(request.form)
+    _record_paste_events(session, turn, interaction_signals)
+
+    try:
+        ans = CandidateAnswer(turn_id=turn.id, answer_text=text, skipped=skipped, idempotency_key=idem)
+        db.session.add(ans)
+        db.session.flush()
+    except Exception:  # DB uniqueness / race => treat as duplicate, never 500
+        db.session.rollback()
+        return redirect(url_for("interview.room", session_id=session.id))
     from app.ai.client import get_ai_service
 
     ai_service = get_ai_service(current_app._get_current_object())
+    # Build candidate context ONCE per request (user-scoped; no cross-candidate
+    # reuse) and reuse for evaluation + agent + question generation.
+    ctx = {}
+    resume_context = ""
+    try:
+        from app.services.candidate_context import build_candidate_context
+        ctx = build_candidate_context(
+            current_user.id, role=session.role, category=session.category,
+            difficulty=session.difficulty, job_description_id=session.job_description_id,
+        )
+        resume_context = "; ".join(filter(None, [ctx.get("resume_summary",""), ctx.get("skills",""), ctx.get("experience","")])).strip()
+    except Exception:
+        ctx = {}
+        resume_context = ""
     if skipped:
         result = {"relevance": 0.0, "keyword_coverage": 0.0, "completeness": 0.0,
                   "correctness": 0.0, "clarity": 0.0, "practical_understanding": 0.0,
@@ -260,23 +433,20 @@ def answer(session_id: int):
                   "improvements": "Attempt the question next time.",
                   "evaluator_version": "baseline_v1", "word_count": 0, "matched_keywords": [], "details": None}
     else:
-        try:
-            from app.services.candidate_context import build_candidate_context
-            ctx = build_candidate_context(
-                current_user.id, role=session.role, category=session.category,
-                difficulty=session.difficulty, job_description_id=session.job_description_id,
-            )
-            resume_context = "; ".join(filter(None, [ctx.get("resume_summary",""), ctx.get("skills",""), ctx.get("experience","")])).strip()
-        except Exception:
-            resume_context = ""
         recent = [t for t in session.turns if t.answer is not None and t.id != turn.id][-2:]
         conv = " | ".join(f"Q: {t.question_text[:120]} A: {(t.answer.answer_text or '')[:160]}" for t in recent)
         use_ai_eval = bool(current_app.config.get("AI_ANSWER_EVALUATION", True))
+        # appropriate request timeout so a slow provider can't hang the request
+        _ai_timeout = _env_float_safe(current_app.config.get("AI_CALL_TIMEOUT_SECONDS"), 45.0)
         result = evaluate_submission(
             text, turn.keywords or [], question=turn.question_text,
             category=session.category, role=session.role, difficulty=session.difficulty,
             resume_context=resume_context, conversation_context=conv,
             ai_service=ai_service if use_ai_eval else None,
+            user_id=current_user.id,
+            reference_material="",
+            interaction_signals=interaction_signals,
+            timeout=_ai_timeout,
         )
         # normalize AI result to storage fields if needed
         if result.get("scores") and "evaluator_version" in result and result.get("evaluator_version", "").startswith("ai"):
@@ -314,13 +484,27 @@ def answer(session_id: int):
                 try:
                     append_next_ai_question(
                         session, ai_service, reference_turn=turn,
-                        last_answer="", overall=0.0,
+                        last_answer="", overall=0.0, candidate_context=ctx or None,
                     )
                 except CandidateAIError as exc:
                     flash(f"AI unavailable: {exc.message} (code: {exc.code}). Your answer is saved; the next question will be retried when you reload.", "danger")
         else:
             try:
-                outcome = advance_ai_interview(session, ai_service, current_turn=turn, answer_text=text, overall=result["overall"])
+                _ev_details = result.get("details") if isinstance(result.get("details"), dict) else {}
+                _integrity = _ev_details.get("integrity") if isinstance(_ev_details.get("integrity"), dict) else {}
+                _verify = bool(
+                    _ev_details.get("follow_up_needed")
+                    or result.get("follow_up_needed")
+                    or _integrity.get("suspicious")
+                    or _integrity.get("confirmed_matching_content")
+                    or _ev_details.get("generic_or_memorized")
+                )
+                _hint = str(_ev_details.get("follow_up_reason") or _integrity.get("reason") or "").strip()
+                outcome = advance_ai_interview(
+                    session, ai_service, current_turn=turn, answer_text=text, overall=result["overall"],
+                    candidate_context=ctx or None,
+                    verification_hint=_hint, verify_understanding=_verify,
+                )
                 if outcome.get("kind") == "follow_up":
                     flash("One follow-up before we move on.", "info")
             except CandidateAIError as exc:
@@ -340,8 +524,15 @@ def answer(session_id: int):
                 target.keywords = nxt.keywords or []
                 target.is_follow_up = result["overall"] < 2.5
                 target.source = SessionQuestion.SOURCE_BANK
-    db.session.commit()
+    try:
+        db.session.commit()
+    except Exception as exc:  # noqa: BLE001 - never corrupt session on commit race
+        db.session.rollback()
+        logger.warning("answer commit failed (non-fatal): %s", exc)
+        return redirect(url_for("interview.room", session_id=session.id))
     flash(f"Answer scored: {result['overall']}/5.", "success" if not skipped else "info")
+    logger.info("answer processed session=%s turn=%s elapsed_ms=%.1f",
+                session.id, turn.id, (time.perf_counter() - _t_started) * 1000.0)
     if getattr(session, "ai_mode", False):
         main_done = sum(1 for t in session.turns if t.answer is not None and not t.is_follow_up)
         unanswered = any(t.answer is None for t in session.turns)
@@ -474,7 +665,208 @@ def report(session_id: int):
 def history():
     sessions = InterviewSession.query.filter_by(user_id=current_user.id).order_by(
         InterviewSession.id.desc()).all()
-    return render_template("interview/history.html", sessions=sessions)
+    # Build a safe, fully-populated view model so incomplete sessions and
+    # optional data never crash rendering. Only current-user sessions are read.
+    items = [_history_view(s) for s in sessions]
+    return render_template("interview/history.html", sessions=sessions, items=items)
+
+
+def _history_view(s: InterviewSession) -> dict:
+    """Null-safe presentation data for one interview history card."""
+    def _safe(fn, default=""):
+        try:
+            v = fn()
+            return v if v is not None else default
+        except Exception:
+            return default
+
+    role = _safe(lambda: s.role, "")
+    title = _safe(lambda: s.title, "") or role or "Untitled interview"
+    turns = _safe(lambda: list(s.turns), []) or []
+    answered = [t for t in turns if _safe(lambda t=t: bool(t.answer and not t.answer.skipped), False)]
+    score = _safe(lambda: s.overall_score, None)
+    created = _safe(lambda: s.created_at, None)
+    if score is not None:
+        try:
+            score = round(float(score), 2)
+        except (TypeError, ValueError):
+            score = None
+    mode = "Question bank"
+    if _safe(lambda: bool(s.ai_mode), False):
+        mode = {"resume": "Resume-based", "general": "General AI"}.get(_safe(lambda: s.ai_interview_type, ""), "AI-powered")
+    return {
+        "id": s.id,
+        "title": title,
+        "role": role,
+        "category": _safe(lambda: s.category, "") or "",
+        "difficulty": _safe(lambda: s.difficulty, "") or "",
+        "topic": _safe(lambda: s.topic, "") or "",
+        "status": _safe(lambda: s.status, "") or "unknown",
+        "mode": mode,
+        "score": score,
+        "num_questions": len(turns),
+        "answered": len(answered),
+        "created": created,
+        "created_display": created.strftime("%b %d, %Y") if hasattr(created, "strftime") else "",
+        "report_url": url_for("interview.report", session_id=s.id),
+        "download_url": url_for("interview.report_download", session_id=s.id),
+        "rename_url": url_for("interview.rename", session_id=s.id),
+        "delete_url": url_for("interview.delete", session_id=s.id),
+        "has_report": bool(answered) or score is not None,
+    }
+
+
+@bp.route("/<int:session_id>/rename", methods=["POST"])
+@login_required
+def rename(session_id: int):
+    """Rename a session's display title only. Never touches role/answers/etc."""
+    session = InterviewSession.query.filter_by(id=session_id, user_id=current_user.id).first_or_404()
+    data = request.get_json(silent=True) or {}
+    new_title = (data.get("title") if request.is_json else request.form.get("title"))
+    new_title = (new_title or "").strip()
+    if not new_title:
+        if request.is_json:
+            return jsonify({"ok": False, "error": "Please enter a title."}), 400
+        flash("Please enter a title.", "danger")
+        return redirect(url_for("interview.history"))
+    if len(new_title) > 255:
+        new_title = new_title[:255]
+    session.title = new_title
+    db.session.commit()
+    if request.is_json or request.accept_mimetypes.best == "application/json" or request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        return jsonify({"ok": True, "title": session.title})
+    flash("Interview renamed.", "success")
+    return redirect(url_for("interview.history"))
+
+
+def _delete_session_cascade(session: InterviewSession, app_config: dict) -> list:
+    """Delete a session + ALL related records safely, in FK-safe order.
+
+    Returns list of stored media keys to remove after DB commit.
+    Never deletes shared `questions` (question bank) or `job_descriptions`.
+    Caller verifies ownership. `app_config` used to resolve private media.
+    """
+    from app.models.interview_audio_analysis import InterviewAudioAnalysis
+    from app.models.interview_monitoring_event import InterviewMonitoringEvent
+    from app.models.interview_recording import InterviewRecording
+    from app.models.interview_screen_recording import InterviewScreenRecording
+    from app.models.interview_transcript import InterviewTranscript
+
+    sid = session.id
+    media_keys = []
+    rec = InterviewRecording.query.filter_by(interview_session_id=sid).first()
+    scr = InterviewScreenRecording.query.filter_by(interview_session_id=sid).first()
+    if rec is not None and rec.video_path:
+        media_keys.append(("recording", rec.video_path))
+    if scr is not None and scr.screen_video_path:
+        media_keys.append(("screen", scr.screen_video_path))
+
+    # Children referencing recordings/transcripts first.
+    InterviewAudioAnalysis.query.filter_by(interview_session_id=sid).delete(synchronize_session=False)
+    InterviewMonitoringEvent.query.filter_by(interview_session_id=sid).delete(synchronize_session=False)
+    InterviewTranscript.query.filter_by(interview_session_id=sid).delete(synchronize_session=False)
+    InterviewScreenRecording.query.filter_by(interview_session_id=sid).delete(synchronize_session=False)
+    InterviewRecording.query.filter_by(interview_session_id=sid).delete(synchronize_session=False)
+    # Session-owned questions + answers + evaluations (cascade also applies).
+    for turn in list(session.turns):
+        answer = turn.answer
+        if answer is not None:
+            db.session.delete(answer)  # cascade removes AnswerEvaluation
+        db.session.delete(turn)
+    db.session.delete(session)
+    return media_keys
+
+
+def _remove_media(app_config: dict, media_keys: list) -> None:
+    """Best-effort remove private media files after commit; never raise."""
+    from app.services.camera_storage_service import resolve_within, storage_root
+    root = storage_root(app_config)
+    for _kind, key in media_keys:
+        try:
+            if not key:
+                continue
+            # don't remove a file still referenced by another record
+            from app.models.interview_recording import InterviewRecording
+            from app.models.interview_screen_recording import InterviewScreenRecording
+            if InterviewRecording.query.filter_by(video_path=key).count() or \
+               InterviewScreenRecording.query.filter_by(screen_video_path=key).count():
+                continue
+            path = resolve_within(root, key)
+            if os.path.exists(path):
+                os.remove(path)
+        except Exception:
+            logging.getLogger(__name__).warning("media cleanup failed", exc_info=True)
+
+
+@bp.route("/<int:session_id>/delete", methods=["POST"])
+@login_required
+def delete(session_id: int):
+    """Delete one of the current user's interviews + all related records."""
+    session = InterviewSession.query.filter_by(id=session_id, user_id=current_user.id).first_or_404()
+    label = session.title or session.role or f"interview #{session.id}"
+    media_keys = _delete_session_cascade(session, current_app.config)
+    db.session.commit()
+    _remove_media(current_app.config, media_keys)
+    if request.is_json or request.headers.get("X-Requested-With") == "XMLHttpRequest" or \
+       (request.accept_mimetypes.best or "") == "application/json":
+        return jsonify({"ok": True, "deleted": session_id})
+    flash(f"Deleted {label}.", "info")
+    return redirect(url_for("interview.history"))
+
+
+@bp.route("/<int:session_id>/report/download", methods=["GET"])
+@login_required
+def report_download(session_id: int):
+    """Save As: download a self-contained report for this session.
+
+    No PDF library in the project; reuses existing report data as a printable
+    standalone report. No fake scores/feedback. Does not modify the record.
+    """
+    session = InterviewSession.query.filter_by(id=session_id, user_id=current_user.id).first_or_404()
+    body = _render_report_text(session)
+    title = (session.title or session.role or f"interview-{session.id}").strip().replace(" ", "_")
+    filename = f"interview_{session.id}_{title}.txt"
+    return Response(
+        body,
+        mimetype="text/plain; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+def _render_report_text(session: InterviewSession) -> str:
+    """Plain-text rendering of real interview report data (nothing invented)."""
+    lines = []
+    lines.append(f"Interview Report: {session.title or session.role or 'Untitled interview'}")
+    lines.append(f"Role: {session.role or ''}")
+    lines.append(f"Category: {session.category or ''}")
+    lines.append(f"Difficulty: {session.difficulty or ''}")
+    lines.append(f"Status: {session.status or ''}")
+    lines.append(f"Date: {session.created_at.strftime('%Y-%m-%d %H:%M') if session.created_at else ''}")
+    if session.overall_score is not None:
+        lines.append(f"Overall score: {round(float(session.overall_score), 2)} / 5")
+    else:
+        lines.append("Overall score: not available")
+    lines.append("")
+    turns = sorted(session.turns, key=lambda t: t.sequence or 0)
+    answered = [t for t in turns if t.answer and not t.answer.skipped]
+    lines.append(f"Questions: {len(turns)} | Answered: {len(answered)}")
+    lines.append("=" * 60)
+    for t in turns:
+        lines.append("")
+        lines.append(f"Q{t.sequence}. {t.question_text or ''}")
+        ans = t.answer
+        if ans and not ans.skipped:
+            lines.append(f"Answer: {ans.answer_text or ''}")
+            ev = ans.evaluation
+            if ev is not None:
+                lines.append(f"Score: {round(float(ev.overall), 2) if ev.overall is not None else 'n/a'} / 5")
+                if ev.strengths:
+                    lines.append(f"Strengths: {ev.strengths}")
+                if ev.improvements:
+                    lines.append(f"Improvements: {ev.improvements}")
+        else:
+            lines.append("Answer: (skipped / not answered)")
+    return "\n".join(lines).strip() + "\n"
 
 
 # ===========================================================================

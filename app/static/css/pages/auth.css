@@ -20,3 +20,11 @@
 .password-toggle:hover { color: var(--color-primary-dark); }
 .password-toggle:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
 @media (max-width: 480px) { .auth-form { padding: var(--space-5); } .auth-page { padding: var(--space-6) var(--space-3); } }
+
+/* Google button + divider */
+.auth-divider { display:flex; align-items:center; gap:.75rem; margin:1rem 0; color:var(--color-text-secondary,#68717B); font-size:.82rem; font-weight:600; }
+.auth-divider::before,.auth-divider::after { content:""; flex:1; height:1px; background:var(--color-border,#E9DED1); }
+.btn-google { background:#FFFFFF !important; color:#3C4043 !important; border:1px solid #DADCE0 !important; display:inline-flex; align-items:center; justify-content:center; gap:.6rem; font-weight:600; }
+.btn-google:hover { background:#F8F9FA !important; border-color:#DADCE0 !important; }
+.btn-google .google-g { flex:none; }
+.btn-block { width:100%; }

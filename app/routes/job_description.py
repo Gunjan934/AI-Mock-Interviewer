@@ -1,4 +1,4 @@
-from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
+from flask import Blueprint, current_app, flash, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 
 from app.extensions import db
@@ -12,7 +12,14 @@ from app.models.job_description import (
 )
 from app.models.profile import CandidateProfile
 from app.models.resume import Resume
-from app.rag.job_ingestion import index_all_jobs, index_job_description
+from app.ai.client import get_ai_service
+from app.ai.exceptions import AIProviderError
+from app.rag.job_ingestion import get_job_store, index_all_jobs, index_job_description
+from app.services.jd_generation_service import (
+    JobDescriptionGenerationError,
+    generate_job_description,
+    validate_prompt,
+)
 from app.services.jd_service import (
     compare_with_profile,
     extract_benefits,
@@ -121,8 +128,55 @@ def index_all():
     return redirect(url_for("jd.index"))
 
 
+@bp.route("/generate", methods=["POST"])
+@login_required
+def generate():
+    """AI Job Description Generator.
+
+    Generates a DRAFT job description from the user's prompt via the shared
+    NVIDIA AIService. Returns proper JSON. NEVER saves to the database; the
+    user reviews/edits and saves separately through the existing workflow.
+    """
+    data = request.get_json(silent=True) or {}
+    raw_prompt = data.get("prompt") or request.form.get("prompt") or ""
+    try:
+        prompt = validate_prompt(raw_prompt)
+    except ValueError as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+    try:
+        description = generate_job_description(prompt, get_ai_service(current_app))
+    except AIProviderError as e:
+        # Typed provider failure; safe message only, no secrets/internals.
+        return jsonify({
+            "ok": False,
+            "error": e.message or "The AI service could not generate a description. Please try again.",
+            "code": e.code,
+        }), 502
+    except JobDescriptionGenerationError as e:
+        return jsonify({"ok": False, "error": str(e)}), 502
+    except Exception:  # noqa: BLE001 - never leak internals; report cleanly
+        return jsonify({"ok": False, "error": "AI generation failed. Please try again."}), 502
+    return jsonify({"ok": True, "description": description})
+
+
+@bp.route("/<int:jd_id>/delete", methods=["POST"])
+@login_required
+def delete(jd_id: int):
+    """Delete a saved job description (and its requirements)."""
+    jd = JobDescription.query.filter_by(id=jd_id, user_id=current_user.id).first_or_404()
+    # Best-effort removal of semantic-index vectors; never block deletion.
+    try:
+        get_job_store(app=current_app).delete(where={"job_id": jd.id})
+    except Exception:
+        pass
+    db.session.delete(jd)  # cascade removes JobRequirement rows
+    db.session.commit()
+    flash("Job description deleted.", "info")
+    return redirect(url_for("jd.index"))
+
+
 def _job_panel(jd: JobDescription) -> dict:
-    """Read-only presentation data for the Job Details drawer.
+    """Read-only presentation data for an inline job-details section.
 
     Maps ONLY real JobDescription / JobRequirement fields. Structured values
     not stored in the database are conservatively read from the saved
@@ -140,12 +194,6 @@ def _job_panel(jd: JobDescription) -> dict:
     ]
     skills = [r["text"] for r in requirements if r["kind"] == "skill" and r["text"]]
     core_requirements = [r for r in requirements if r["kind"] != "skill" and r["text"]]
-    match_counts = {
-        MATCH_EVIDENCED: sum(1 for r in requirements if r["match_status"] == MATCH_EVIDENCED),
-        MATCH_PARTIAL: sum(1 for r in requirements if r["match_status"] == MATCH_PARTIAL),
-        MATCH_NOT: sum(1 for r in requirements if r["match_status"] == MATCH_NOT),
-        MATCH_UNCLEAR: sum(1 for r in requirements if r["match_status"] == MATCH_UNCLEAR),
-    }
     created = jd.created_at
     updated = jd.updated_at
     return {
@@ -155,15 +203,15 @@ def _job_panel(jd: JobDescription) -> dict:
         "employment_type": extract_employment_type(raw),
         "description": raw,
         "requirements": core_requirements,
+        "requirements_all": requirements,
         "skills": skills,
         "benefits": extract_benefits(raw),
         "requirements_count": len(requirements),
-        "match_counts": match_counts,
         "created": created.strftime("%b %d, %Y") if created else "",
         "updated": updated.strftime("%b %d, %Y") if updated else "",
         "edit_url": url_for("jd.detail", jd_id=jd.id),
         "match_url": url_for("jd.match", jd_id=jd.id),
-        "share_url": url_for("jd.detail", jd_id=jd.id, _external=True),
+        "delete_url": url_for("jd.delete", jd_id=jd.id),
     }
 
 

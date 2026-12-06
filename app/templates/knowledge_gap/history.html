@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% import "components/macros.html" as ui %}
+{% block title %}Knowledge Gap History · Intervia{% endblock %}
+{% block crumb %}Knowledge Gap Detector / History{% endblock %}
+{% block head %}<link href="{{ url_for('static', filename='css/pages/knowledge_gap.css') }}" rel="stylesheet">{% endblock %}
+{% block content %}
+
+<div class="page-header page-header--row">
+  <div>
+    <h1 class="page-title">Previous knowledge gap reports</h1>
+    <p class="page-sub">Revisit reports, compare preparation progress and re-run an analysis after updating your resume.</p>
+  </div>
+  <div class="page-actions mt-0">
+    <a class="btn btn-primary" href="{{ url_for('knowledge_gap.index') }}">New analysis</a>
+  </div>
+</div>
+
+{% if analyses %}
+<div class="panel kg-history">
+  <div class="table-wrap">
+    <table class="table kg-history-table">
+      <thead>
+        <tr>
+          <th scope="col">Target role</th>
+          <th scope="col">Date</th>
+          <th scope="col">Requirements</th>
+          <th scope="col">Preparation estimate</th>
+          <th scope="col">Status</th>
+          <th scope="col"><span class="visually-hidden">Actions</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for a in analyses %}
+        <tr>
+          <td><strong>{{ a.title or a.target_role or "Untitled analysis" }}</strong></td>
+          <td>{{ a.created_at.strftime("%b %d, %Y") if a.created_at else "—" }}</td>
+          <td>{{ a.requirement_count }}</td>
+          <td>
+            {% if a.status == 'COMPLETED' %}
+              <span class="kg-score-mini">{{ a.readiness_score|round(0)|int }}%</span>
+            {% else %}—{% endif %}
+          </td>
+          <td>
+            {% if a.status == 'COMPLETED' %}<span class="pill green">completed</span>
+            {% elif a.status == 'FAILED' %}<span class="pill red">failed</span>
+            {% else %}<span class="pill amber">{{ a.status|lower }}</span>{% endif %}
+          </td>
+          <td class="table-actions">
+            <a class="btn btn-sm btn-outline-primary" href="{{ url_for('knowledge_gap.report', analysis_id=a.id) }}">Open report</a>
+            <form method="post" action="{{ url_for('knowledge_gap.delete', analysis_id=a.id) }}" class="inline-form"
+                  onsubmit="return confirm('Delete this analysis and its uploaded files?');">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn btn-sm btn-ghost" type="submit">Delete</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="empty kg-history-empty">
+  <div class="empty-mark" aria-hidden="true">{{ ui.icon('history', 'ico') }}</div>
+  <h4>No reports yet</h4>
+  <p>Run your first knowledge gap analysis to start tracking your preparation.</p>
+  <a class="btn btn-primary" href="{{ url_for('knowledge_gap.index') }}">Analyze my skills</a>
+</div>
+{% endif %}
+
+{% endblock %}

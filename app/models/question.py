@@ -3,11 +3,24 @@ from datetime import datetime, timezone
 from app.extensions import db
 
 VALID_ROLES = [
+    # original roles (question-bank seeded)
     "Python Developer",
     "Backend Developer",
     "Data Analyst",
     "Software Developer",
     "Machine Learning Engineer",
+    # additional programming-focused roles
+    "Software Engineer",
+    "Frontend Developer",
+    "Full Stack Developer",
+    "Mobile Developer",
+    "QA Engineer",
+    # additional non-programming roles (role-aware generation; bank falls back)
+    "Data Scientist",
+    "Data Engineer",
+    "DevOps Engineer",
+    "UI/UX Designer",
+    "Product Manager",
 ]
 VALID_CATEGORIES = ["technical", "behavioral", "hr"]
 VALID_DIFFICULTY = ["beginner", "standard", "challenging"]

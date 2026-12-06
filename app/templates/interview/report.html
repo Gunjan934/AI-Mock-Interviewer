@@ -196,13 +196,29 @@
             {{ ui.score_bar("Clarity", ev.clarity) }}
             {{ ui.score_bar("Practical understanding", ev.practical_understanding) }}
             {{ ui.score_bar("Overall", ev.overall) }}
+            {% set sc = det.get('scores') or {} %}
+            {% if sc.get('reasoning') %}{{ ui.score_bar("Reasoning", sc.get('reasoning').score) }}{% endif %}
+            {% if sc.get('originality') %}{{ ui.score_bar("Originality (own words)", sc.get('originality').score) }}{% endif %}
           </div>
         </div>
         {% if det.get('key_concepts_demonstrated') %}<p class="kv-line"><strong>Key concepts demonstrated:</strong> {{ det.get('key_concepts_demonstrated')|join(', ') }}</p>{% endif %}
         <p class="kv-line"><strong>Strengths:</strong> {{ ev.strengths or '—' }}</p>
         <p class="kv-line"><strong>Areas for improvement:</strong> {{ ev.improvements or '—' }}</p>
         {% if det.get('missing_concepts') %}<p class="kv-line"><strong>Missing concepts:</strong> {{ det.get('missing_concepts')|join(', ') }}</p>{% endif %}
-        {% if det.get('incorrect_statements') %}<p class="kv-line text-danger"><strong>Incorrect statements noted:</strong> {{ det.get('incorrect_statements')|join('; ') }}</p>{% endif %}
+        {% if det.get('incorrect_statements') %}<p class="kv-line text-danger"><strong>Incorrect statements noted:</strong> {{ det.get('incorrect_statements')|join('; ') }}</p>{% endif %}
+        {% if det.get('self_contradiction') %}<p class="kv-line text-danger"><strong>Self-contradiction noted:</strong> {{ det.get('self_contradiction_note') or 'The answer appears to contradict itself.' }}</p>{% endif %}
+        {% set integ = det.get('integrity') or {} %}
+        {% if integ.get('level') and integ.get('level') != 'none' %}
+          <div class="integrity-warning panel panel-sub panel-pad mt-2">
+            <p class="kv-line mt-0"><strong>Interview-integrity note (not proof of cheating):</strong>
+            {% if integ.get('level') == 'confirmed_matching_content' %}Confirmed matching content against reliable reference material{% elif integ.get('level') == 'suspicious' %}Suspicious response{% elif integ.get('level') == 'insufficient_explanation' %}Insufficient explanation{% else %}{{ integ.get('level') }}{% endif %}</p>
+            {% if integ.get('reason') %}<p class="kv-line">{{ integ.get('reason') }}</p>{% endif %}
+            {% if integ.get('evidence') %}<p class="kv-line text-muted">Evidence: {{ integ.get('evidence')|join('; ') }}</p>{% endif %}
+            {% if integ.get('reference_similarity') is not none %}<p class="kv-line text-muted">Similarity signal: {{ integ.get('reference_similarity') }} (not proof of copying; similar correct answers are fair)</p>{% endif %}
+          </div>
+        {% endif %}
+        {% if det.get('generic_or_memorized') %}<p class="kv-line"><strong>Generic / memorized-style answer noted.</strong> A relevant follow-up may verify understanding.</p>{% endif %}
+        {% if det.get('follow_up_needed') %}<p class="kv-line text-muted">Follow-up suggested to verify understanding{% if det.get('follow_up_reason') %}: {{ det.get('follow_up_reason') }}{% endif %}.</p>{% endif %}
         {% if det.get('evidence') %}
           <div class="evidence-block"><strong>Evidence from your answer:</strong>
             <ul class="report-list">

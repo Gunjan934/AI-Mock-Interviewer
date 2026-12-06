@@ -164,13 +164,14 @@ class NvidiaProvider(BaseAIProvider):
                 attempt, self.model, len(messages), json_mode,
             )
             try:
-                if self._opener is not None:
-                    response = self._opener.open(request, timeout=effective_timeout)
-                else:
-                    response = urllib.request.urlopen(request, timeout=effective_timeout)
-                with response:
-                    raw_bytes = response.read()
-                    status = getattr(response, "status", 200)
+                # TOTAL per-attempt deadline. urllib's `timeout` is per socket
+                # operation; a server can trickle bytes and exceed it. We run
+                # the blocking open+read in a daemon worker and enforce an
+                # overall wall-clock budget, raising AITimeoutError so callers
+                # fall back gracefully instead of hanging for minutes.
+                raw_bytes, status = self._open_total(
+                    request, effective_timeout, self._opener,
+                )
             except urllib.error.HTTPError as exc:  # HTTP error status
                 snippet = ""
                 try:
@@ -256,6 +257,47 @@ class NvidiaProvider(BaseAIProvider):
             usage=data.get("usage") if isinstance(data.get("usage"), dict) else None,
             raw=data,
         )
+
+    @staticmethod
+    def _open_total(request, effective_timeout: float, opener):
+        """open + read with a TOTAL wall-clock budget; re-raises originals.
+
+        Returns ``(raw_bytes, status)``. Raises ``TimeoutError`` if the whole
+        attempt exceeds ``effective_timeout``; propagates urllib/socket errors
+        unchanged so existing handlers convert them. The blocking call runs in
+        a daemon thread which cannot be killed; we simply stop waiting.
+        """
+        def _do():
+            if opener is not None:
+                response = opener.open(request, timeout=effective_timeout)
+            else:
+                response = urllib.request.urlopen(request, timeout=effective_timeout)
+            with response:
+                raw = response.read()
+                status = getattr(response, "status", 200)
+            return raw, status
+
+        # Total budget: socket timeout + margin; never trust per-op timeout alone.
+        total = max(1.0, float(effective_timeout)) + 1.0
+        import threading
+
+        box: dict = {}
+
+        def _runner():
+            try:
+                box["value"] = _do()
+            except BaseException as exc:  # noqa: BLE001 - re-raised in caller
+                box["error"] = exc
+
+        th = threading.Thread(target=_runner, daemon=True)
+        th.start()
+        th.join(timeout=total)
+        if th.is_alive():
+            # Stop waiting; daemon thread cannot block us or process exit.
+            raise TimeoutError("NVIDIA NIM total request timed out.")
+        if "error" in box:
+            raise box["error"]
+        return box.get("value", (b"", 200))
 
     def _sleep(self, attempt: int, error: AIProviderError | None) -> None:
         delay = self.retry_backoff * attempt

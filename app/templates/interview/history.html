@@ -1,60 +1,92 @@
 {% extends "base.html" %}
 {% import "components/macros.html" as ui %}
-{% block title %}Interview history — Intervia{% endblock %}
+{% block title %}Interview history – Intervia{% endblock %}
 {% block crumb %}Interview History{% endblock %}
-{% block head %}<link href="{{ url_for('static', filename='css/pages/interview.css') }}" rel="stylesheet"><link href="{{ url_for('static', filename='css/pages/interview_camera.css') }}" rel="stylesheet">{% endblock %}
+{% block head %}
+<link href="{{ url_for('static', filename='css/pages/interview.css') }}" rel="stylesheet">
+<link href="{{ url_for('static', filename='css/pages/interview_camera.css') }}" rel="stylesheet">
+<link href="{{ url_for('static', filename='css/pages/interview_history.css') }}" rel="stylesheet">
+{% endblock %}
 {% block content %}
 <div class="page-header">
   <h1 class="page-title">Interview history</h1>
-  <p class="page-sub">Review past interview sessions, statuses, and reports.</p>
+  <p class="page-sub">Review past interview sessions, statuses, scores, and reports.</p>
 </div>
 
-{% if sessions %}
-<div class="panel">
-  <div class="table-wrap">
-    <table class="table" aria-label="Interview history">
-      <thead>
-        <tr>
-          <th>Role &amp; session</th>
-          <th>Date</th>
-          <th>Mode</th>
-          <th>Status</th>
-          <th>Score</th>
-          <th>Recording</th>
-          <th>Report</th>
-        </tr>
-      </thead>
-      <tbody>
-      {% for s in sessions %}
-        <tr>
-          <td>
-            <strong>{{ s.role }}</strong><br>
-            <small>{{ s.category|capitalize }} · {{ s.difficulty|capitalize }} · {{ s.turns|length }} questions</small>
-            {% if s.topic %}<br><small class="text-muted">Topic: {{ s.topic }}</small>{% endif %}
-          </td>
-          <td>{{ s.created_at.date() }}</td>
-          <td>
-            {% if s.ai_mode %}
-              <span class="pill">{% if s.ai_interview_type == "resume" %}Resume-based{% elif s.ai_interview_type == "general" %}General AI{% else %}AI-powered{% endif %}</span>
-            {% else %}
-              <span class="pill grey">Question bank</span>
-            {% endif %}
-          </td>
-          <td>{{ ui.status_pill(s.status) }}</td>
-          <td><strong>{{ s.overall_score if s.overall_score is not none else "—" }}</strong>{% if s.overall_score is not none %}<small> / 5</small>{% endif %}</td>
-          <td>
-            {% if s.recording %}
-              <span class="recording-status-pill {{ s.recording.recording_status }}">{{ s.recording.recording_status|capitalize }}</span>
-            {% else %}<span class="text-muted">—</span>{% endif %}
-          </td>
-          <td><a class="btn btn-sm btn-outline-primary" href="{{ url_for('interview.report', session_id=s.id) }}">View report</a></td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  </div>
+{% if items %}
+<div class="ih-list" id="ihList">
+  {% for s in items %}
+  <article class="ih-card panel" data-session-id="{{ s.id }}" data-title="{{ s.title }}" id="ih-session-{{ s.id }}">
+    <div class="ih-card-main">
+      <div class="ih-card-heading">
+        <a class="ih-title" href="{{ s.report_url }}" title="Open interview report">{{ s.title }}</a>
+        <div class="ih-meta">
+          {% if s.created_display %}<span class="ih-meta-item"><span class="ih-meta-label">Date</span> {{ s.created_display }}</span>{% endif %}
+          {% if s.role %}<span class="ih-meta-item"><span class="ih-meta-label">Role</span> {{ s.role }}</span>{% endif %}
+          <span class="ih-meta-item"><span class="ih-meta-label">Type</span> {{ s.mode }}</span>
+          {% if s.category %}<span class="ih-meta-item"><span class="ih-meta-label">Category</span> {{ s.category|capitalize }}</span>{% endif %}
+          <span class="ih-meta-item"><span class="ih-meta-label">Status</span> <span class="pill {{ 'green' if s.status == 'completed' else ('grey' if s.status in ['created','cancelled'] else 'amber') }}">{{ s.status|capitalize }}</span></span>
+          <span class="ih-meta-item"><span class="ih-meta-label">Score</span> {% if s.score is not none %}<strong>{{ s.score }}</strong><small>/5</small>{% else %}<span class="text-muted">Not available</span>{% endif %}</span>
+          <span class="ih-meta-item"><span class="ih-meta-label">Questions</span> {{ s.answered }}/{{ s.num_questions }}</span>
+        </div>
+        {% if s.topic %}<div class="ih-topic">Topic: {{ s.topic }}</div>{% endif %}
+      </div>
+      <a class="btn btn-sm btn-outline-primary ih-view" href="{{ s.report_url }}">View report</a>
+    </div>
+
+    {# ---- three-dot actions menu ---- #}
+    <div class="ih-menu-wrap" data-menu-root>
+      <button type="button" class="ih-kebab" aria-label="Actions for {{ s.title }}" aria-haspopup="menu" aria-expanded="false" data-menu-toggle>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true" focusable="false"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>
+      </button>
+      <div class="ih-menu" role="menu" hidden data-menu>
+        <a class="ih-menu-item" role="menuitem" href="{{ s.download_url }}" download data-action="save-as">
+          <span class="ih-menu-ico" aria-hidden="true">⤓</span> Save As
+        </a>
+        <button type="button" class="ih-menu-item" role="menuitem" data-action="rename" data-session-id="{{ s.id }}" data-current-title="{{ s.title }}" data-rename-url="{{ s.rename_url }}">
+          <span class="ih-menu-ico" aria-hidden="true">✎</span> Rename
+        </button>
+        <button type="button" class="ih-menu-item ih-menu-danger" role="menuitem" data-action="delete" data-session-id="{{ s.id }}" data-title="{{ s.title }}" data-delete-url="{{ s.delete_url }}">
+          <span class="ih-menu-ico" aria-hidden="true">🗑</span> Delete
+        </button>
+      </div>
+    </div>
+  </article>
+  {% endfor %}
 </div>
 {% else %}
-{{ ui.empty_state("◷", "No interviews yet", "Your completed and in-progress sessions will appear here with scores and reports.", url_for('interview.setup'), "Start your first interview") }}
+{{ ui.empty_state("🗂", "No interviews yet", "Your completed and in-progress sessions will appear here with scores and reports.", url_for('interview.setup'), "Start your first interview") }}
 {% endif %}
+
+{# ============================ Rename modal ============================ #}
+<dialog class="ih-dialog" id="ihRenameDialog" aria-labelledby="ihRenameTitle">
+  <form method="post" id="ihRenameForm">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <h3 class="ih-dialog-title" id="ihRenameTitle">Rename interview</h3>
+    <label class="form-label" for="ihRenameInput">Display title</label>
+    <input class="form-control" id="ihRenameInput" name="title" type="text" maxlength="255" required>
+    <p class="ih-dialog-hint">Only the display title changes. The role, answers, evaluation, and history data are not modified.</p>
+    <div class="ih-dialog-actions">
+      <button type="button" class="btn btn-secondary" data-rename-cancel>Cancel</button>
+      <button type="submit" class="btn btn-primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+{# ============================ Delete confirm ========================== #}
+<dialog class="ih-dialog" id="ihDeleteDialog" aria-labelledby="ihDeleteTitle">
+  <form method="post" id="ihDeleteForm">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <h3 class="ih-dialog-title" id="ihDeleteTitle">Delete interview?</h3>
+    <p class="ih-dialog-text">This permanently deletes <strong id="ihDeleteName"></strong> and its answers, evaluations, recordings, transcripts, and monitoring data. This cannot be undone.</p>
+    <div class="ih-dialog-actions">
+      <button type="button" class="btn btn-secondary" data-delete-cancel>Cancel</button>
+      <button type="submit" class="btn btn-danger">Delete</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/interview_history.js') }}" defer></script>
 {% endblock %}

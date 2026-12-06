@@ -12,6 +12,15 @@
   {% for key, fact in facts.items() %}
   <div class="mb-3">
     <label class="form-label" for="f_{{ key }}">{{ key|replace('_', ' ')|capitalize }} <span class="pill grey">{{ fact.provenance }}</span></label>
+    {% if key == 'skills' and fact.field_value %}
+    {# All extracted technical skills as readable chips; still fully editable below. #}
+    <div class="skill-chips" aria-label="Extracted technical skills" style="display:flex;flex-wrap:wrap;gap:0.4rem;margin-bottom:0.5rem;">
+      {% for skill in fact.field_value.split(',') %}
+        {% set s = skill.strip() %}
+        {% if s %}<span class="pill" style="text-transform:none;">{{ s }}</span>{% endif %}
+      {% endfor %}
+    </div>
+    {% endif %}
     <textarea class="form-control" id="f_{{ key }}" name="fact_{{ key }}" rows="2">{{ fact.field_value }}</textarea>
   </div>
   {% else %}

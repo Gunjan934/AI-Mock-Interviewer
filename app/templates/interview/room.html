@@ -9,112 +9,123 @@
 {% block content %}
 <div class="interview-shell room-shell" id="roomShell">
 
-  <div class="room-header">
-    <div>
-      <h1 class="page-title">{{ session.role }}</h1>
-      <p class="page-sub">{{ session.category|capitalize }} · {{ session.difficulty|capitalize }}
-        {% if session.ai_mode %}
-          · AI-generated
-          {% if session.ai_interview_type == "resume" %}· Resume-based{% elif session.ai_interview_type == "general" %}· General practice{% endif %}
-        {% else %}
-          · Standard question bank
-        {% endif %}
-      </p>
+  {# ---------------- Top: interview progress ---------------- #}
+  <header class="room-header interview-header">
+    <div class="room-header-left">
+      <span class="room-brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="22" height="22"><rect x="7" y="8" width="18" height="3" rx="1.5" fill="#315F85"/><rect x="7" y="14.5" width="12" height="3" rx="1.5" fill="#78845B"/><rect x="7" y="21" width="8" height="3" rx="1.5" fill="#D8C5B5"/></svg>
+      </span>
+      <span class="room-brand-name">Intervia</span>
+      <span class="room-header-divider" aria-hidden="true"></span>
+      <div class="room-title-block"><span class="room-interview-status">Interview in progress</span><h1 class="room-interview-title">{{ session.role }} Interview</h1></div>
     </div>
-    <div class="room-badges">
-      {% if session.ai_mode %}
-        {% if session.ai_interview_type == "resume" %}<span class="pill green">Resume-based interview</span>
-        {% elif session.ai_interview_type == "general" %}<span class="pill">General practice</span>
-        {% else %}<span class="pill">AI-powered interview</span>{% endif %}
-        {% if session.topic %}<span class="pill grey">Topic: {{ session.topic }}</span>{% endif %}
-      {% else %}
-        <span class="pill grey">Question bank</span>
-      {% endif %}
-      <span class="pill grey">{{ session.status|capitalize }}</span>
+    <div class="room-header-right">
+      <span class="room-question-progress" aria-live="polite">QUESTION {{ current_main }} OF {{ main_total }}</span>
+      <div class="q-progress room-progress" role="progressbar" aria-label="Interview progress" aria-valuenow="{{ progress }}" aria-valuemin="0" aria-valuemax="{{ total }}">
+        <i style="width: {{ (progress / total * 100 if total else 0)|round(1) }}%"></i>
+      </div>
+      <span class="room-timer" id="roomTimer" title="Interview time remaining" aria-label="Interview time remaining">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
+        <span id="roomTimerText">remaining</span>
+      </span>
     </div>
-  </div>
+  </header>
 
   {# ---------------- Camera setup (before the interview begins) ---------------- #}
-  <section class="camera-setup panel panel-pad" id="cameraSetup" aria-label="Camera setup">
-    <div class="camera-setup-head">
-      <h2 class="section-title mb-0">Camera check</h2>
+  <section class="camera-setup panel panel-pad prepare-page" id="cameraSetup" aria-label="Prepare for your interview">
+    <header class="prepare-head">
+      <div>
+        <h2 class="section-title mb-0" id="prepareTitle">Prepare for Your Interview</h2>
+        <p class="page-sub mt-1">Check your required devices, review the rules, accept consent, then start. A working camera is required. Everything you need is on this page.</p>
+      </div>
       <span class="camera-status" id="cameraStatus" role="status" aria-live="polite" data-state="unknown">
         <span class="camera-status-dot" aria-hidden="true"></span><span id="cameraStatusText">Camera not checked</span>
       </span>
-    </div>
-    <p class="page-sub mt-2">
-      This interview can record your webcam for your own review. Nothing is recorded until you
-      explicitly start, and you stay in control. Scores are based only on your answers.
-    </p>
+    </header>
 
-    <div class="camera-setup-grid">
-      <div class="camera-preview-wrap">
-        <video id="cameraPreview" class="camera-preview" autoplay muted playsinline aria-label="Your live camera preview"></video>
-        <div class="camera-preview-placeholder" id="cameraPreviewPlaceholder" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
-          <span>Camera preview appears here</span>
+    <div class="prepare-grid">
+      {# ---------- B. Camera preview ---------- #}
+      <div class="prepare-col prepare-camera">
+        <h3 class="prepare-section-label">Camera</h3>
+        <div class="camera-preview-wrap prepare-preview">
+          <video id="cameraPreview" class="camera-preview" autoplay muted playsinline aria-label="Your live camera preview"></video>
+          <div class="camera-preview-placeholder" id="cameraPreviewPlaceholder" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+            <span>Camera preview appears here</span>
+          </div>
         </div>
-      </div>
-      <div class="camera-setup-side">
-        <ol class="camera-steps">
-          <li>Click <strong>Enable camera</strong> and grant permission when your browser asks.</li>
-          <li>Check the live preview and run a quick camera test.</li>
-          <li>Read the notice below and choose to start.</li>
-        </ol>
-        <button type="button" class="btn btn-secondary" id="cameraEnableBtn">Enable camera</button>
-        <button type="button" class="btn btn-secondary" id="cameraTestBtn" disabled>Test camera</button>
+        <div class="prepare-row">
+          <button type="button" class="btn btn-secondary" id="cameraEnableBtn">Enable Camera</button>
+          <button type="button" class="btn btn-secondary" id="cameraRetryBtn" hidden>Retry Camera</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="cameraTestBtn" disabled>Test Camera</button>
+        </div>
         <p class="form-text" id="cameraTestResult" role="status" aria-live="polite"></p>
         <p class="camera-permission-help" id="cameraPermissionHelp" hidden></p>
-        <div class="camera-actions">
-          <button type="button" class="btn btn-secondary" id="cameraRetryBtn" hidden>Retry camera</button>
-          <button type="button" class="btn btn-ghost" id="cameraContinueWithoutBtn">Continue without camera</button>
+        <p class="form-text prepare-note">A live camera stream is <strong>required</strong> to start. If permission is blocked, allow camera access in your browser/OS settings and choose <strong>Retry Camera</strong>. No camera? Connect one and retry.</p>
+      </div>
+
+      {# ---------- C. Microphone ---------- #}
+      <div class="prepare-col prepare-mic">
+        <h3 class="prepare-section-label">Microphone</h3>
+        <p class="prepare-note">Optional, but recommended for voice answers. Microphone permission is separate from camera and screen sharing.</p>
+        <div class="prepare-row">
+          <button type="button" class="btn btn-secondary" id="micEnableBtn">Enable Microphone</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="micTestBtn">Test Microphone</button>
         </div>
+        <p class="mic-prep-status" id="micPrepStatus" role="status" aria-live="polite" data-state="unknown">Microphone not checked</p>
+        <div class="mic-level" aria-hidden="true" title="Audio input level"><span class="mic-level-bar" id="micLevelBar"></span></div>
+        <p class="form-text">Small indicator reacts to audio input when supported. No active microphone is shown unless a real audio stream is available.</p>
+      </div>
+
+      {# ---------- D. Screen sharing ---------- #}
+      <div class="prepare-col prepare-screen">
+        <h3 class="prepare-section-label">Screen sharing</h3>
+        <p class="prepare-note">Optional. We request screen sharing <strong>only after you click</strong>. Your browser shows its own screen/window/tab dialog. Screen-sharing permission is separate from camera and microphone. Used for interview monitoring; never a guarantee against cheating and never changes your score.</p>
+        <div class="prepare-row">
+          <button type="button" class="btn btn-secondary" id="shareScreenBtn" aria-pressed="false">Enable Screen Sharing</button>
+          <span class="camera-status" id="screenStatus" data-state="not_enabled"><span class="camera-status-dot" aria-hidden="true"></span><span id="screenStatusText">Not enabled</span></span>
+        </div>
+        <label class="screen-consent-check">
+          <input type="checkbox" id="screenConsent" name="screen_consent">
+          <span>Allow screen sharing (you will be asked which screen/window/tab to share; separate from camera/microphone permission)</span>
+        </label>
+        <video id="screenPreview" class="prepare-screen-preview" autoplay muted playsinline aria-label="Shared screen preview" hidden></video>
       </div>
     </div>
 
-    {# Clear recording consent notice #}
-    <div class="camera-consent">
-      <h3 class="section-title">Recording consent</h3>
-      <p class="form-text mt-0">
-        If you start recording, your webcam video and microphone audio (where available) will be saved privately for this
-        session and shown back to you on your report and profile. Only you can access or delete it.
-        Intervia runs automated <strong>non-identifying</strong> checks on sampled video frames
-        (face visible / not visible, multiple faces, possible attention change) and records when you
-        leave this window. These are <strong>not proof of misconduct</strong>, cannot see other
-        devices or resources you use, and <strong>never change your interview scores</strong>.
-        No emotion or identity recognition is performed. Nothing is recorded before you click start. Your recording is kept privately until you delete it (from your report or profile); we do not share it, and deletion removes the video file.
-      </p>
+    {# ---------- E. Consent + interview rules ---------- #}
+    <div class="camera-consent prepare-consent" id="prepareConsent">
+      <h3 class="section-title">Consent &amp; interview rules</h3>
+      <ul class="prepare-rules">
+        <li><strong>Camera:</strong> a live camera stream is required to start; nothing is recorded before you click start, and you stay in control.</li>
+        <li><strong>Microphone:</strong> optional; used for voice answers/transcription and, if you start recording, audio for this session.</li>
+        <li><strong>Screen sharing:</strong> optional; requested only after you click; your browser shows a native picker; separate from camera/microphone.</li>
+        <li><strong>Recording:</strong> if you start recording, your webcam video + microphone audio (where available) are saved privately for this session and shown on your report/profile; only you can access or delete it.</li>
+        <li><strong>Interview integrity:</strong> answer in your own words. Pasting prepared responses is restricted/monitored; answer honestly. Automated signals (face visible, multiple faces, attention change, screen/camera events, paste events) are <strong>not proof of misconduct</strong>, cannot see other devices, and <strong>never change your scores</strong>. No emotion or identity recognition. Follow-up questions may verify understanding.</li>
+        <li><strong>Monitoring:</strong> non-identifying checks on sampled video frames + recording when you leave this window. No emotion/identity recognition.</li>
+      </ul>
       <label class="camera-consent-check">
         <input type="checkbox" id="cameraConsent" name="camera_consent">
-        <span>I consent to recording my webcam video and, if available, microphone audio for this interview and to the monitoring described above.</span>
+        <span><strong>I accept.</strong> I consent to the requirements above, including recording my webcam video and, if available, microphone audio for this interview where recording is enabled, the monitoring described, and the interview-integrity rules.</span>
       </label>
     </div>
 
-    <div class="camera-start-row">
-      <button type="button" class="btn btn-primary" id="cameraStartBtn" disabled>
-        Start interview &amp; begin recording
+    {# ---------- F. Start interview ---------- #}
+    <div class="camera-start-row prepare-start">
+      <button type="button" class="btn btn-primary prepare-start-btn" id="cameraStartBtn" disabled>
+        Start Interview
       </button>
-      <span class="form-text" id="cameraGateHint">Grant camera permission and accept consent to start with recording. You can also continue without camera.</span>
+      <span class="form-text" id="cameraGateHint" role="status" aria-live="polite">Pending: enable your camera and accept consent.</span>
     </div>
   </section>
 
-  {# ---------------- Recording indicator + screen sharing + notices ---------------- #}
+  {# ---------------- Recording indicator + notices ---------------- #}
   <div class="room-statusbar" id="roomStatusbar">
     <div class="recording-indicator" id="recordingIndicator" hidden role="status" aria-live="polite">
       <span class="rec-dot" aria-hidden="true"></span>
       <span class="rec-label" id="recLabel">Recording</span>
       <span class="rec-time" id="recTime" aria-label="Elapsed recording time">00:00</span>
       <span class="rec-state" id="recState"></span>
-    </div>
-
-    {# Separate optional screen sharing (explicit permission + separate consent) #}
-    <div class="screen-share" id="screenShare">
-      <button type="button" class="btn btn-ghost btn-sm" id="shareScreenBtn">Share Screen</button>
-      <span class="camera-status" id="screenStatus" data-state="idle"><span class="camera-status-dot" aria-hidden="true"></span><span id="screenStatusText">Not sharing</span></span>
-      <label class="screen-consent-check">
-        <input type="checkbox" id="screenConsent" name="screen_consent">
-        <span>Allow screen sharing (your browser will ask which screen/window/tab to share)</span>
-      </label>
     </div>
   </div>
 
@@ -131,141 +142,251 @@
   </div>
 
   <div class="room-layout">
-    {# ---------------- Main: question + existing controls (unchanged workflow) ---------------- #}
+    {# ---------------- Main: question + answer workspace ---------------- #}
     <div class="room-main" id="interviewContent" hidden>
-    <p class="page-sub room-progress-line">
-      Question {{ current_main }} of {{ main_total }} · {{ main_answered }} answered{% if follow_up_count %} · {{ follow_up_count }} follow-up{{ "s" if follow_up_count != 1 else "" }}{% endif %}
-    </p>
-    <div class="q-progress" role="progressbar" aria-label="Interview progress" aria-valuenow="{{ progress }}" aria-valuemin="0" aria-valuemax="{{ total }}">
-      <i style="width: {{ (progress / total * 100 if total else 0)|round(1) }}%"></i>
-    </div>
 
-    {% if session.turns|selectattr("answer")|list %}
-    <section class="transcript" aria-label="Conversation so far">
-      <div class="transcript-title">Conversation so far <span class="form-text">— progress is saved after each answer.</span></div>
-      {% for t in session.turns %}
-        {% if t.answer %}
-        <div class="chat-item">
-          <div class="chat-q">
-            <span class="chat-tag">Interviewer{% if t.is_follow_up %} · follow-up{% endif %}</span>
-            <span>{{ t.question_text }}</span>
-            {% if t.source == "ai_generated" %}<span class="pill">AI</span>{% elif t.source == "follow_up" %}<span class="pill">Follow-up</span>{% elif t.source == "bank_fallback" %}<span class="pill grey">Bank</span>{% endif %}
+      <p class="page-sub room-progress-line">
+        Question {{ current_main }} of {{ main_total }} · {{ main_answered }} answered{% if follow_up_count %} · {{ follow_up_count }} follow-up{{ "s" if follow_up_count != 1 else "" }}{% endif %}
+      </p>
+
+      {# Conversation so far (existing transcript) #}
+      {% if session.turns|selectattr("answer")|list %}
+      <section class="transcript" aria-label="Conversation so far">
+        <div class="transcript-title">Conversation so far <span class="form-text">— progress is saved after each answer.</span></div>
+        {% for t in session.turns %}
+          {% if t.answer %}
+          <div class="chat-item">
+            <div class="chat-q">
+              <span class="chat-tag">Interviewer{% if t.is_follow_up %} · follow-up{% endif %}</span>
+              <span>{{ t.question_text }}</span>
+              {% if t.source == "ai_generated" %}<span class="pill">AI</span>{% elif t.source == "follow_up" %}<span class="pill">Follow-up</span>{% elif t.source == "bank_fallback" %}<span class="pill grey">Bank</span>{% endif %}
+            </div>
+            <div class="chat-a">
+              <span class="chat-tag">You{% if t.answer.skipped %} · skipped{% endif %}</span>
+              {% if t.answer.skipped %}<em>Skipped.</em>{% else %}<span>{{ t.answer.answer_text }}</span>{% endif %}
+              {% if t.answer.evaluation %}<span class="chat-score">Score {{ t.answer.evaluation.overall }}/5</span>{% endif %}
+            </div>
           </div>
-          <div class="chat-a">
-            <span class="chat-tag">You{% if t.answer.skipped %} · skipped{% endif %}</span>
-            {% if t.answer.skipped %}<em>Skipped.</em>{% else %}<span>{{ t.answer.answer_text }}</span>{% endif %}
-            {% if t.answer.evaluation %}<span class="chat-score">Score {{ t.answer.evaluation.overall }}/5</span>{% endif %}
-          </div>
-        </div>
-        {% endif %}
-      {% endfor %}
-    </section>
-    {% endif %}
-
-    {% if ai_error %}
-      <div class="panel panel-pad retry-panel" role="alert">
-        <h3>AI is temporarily unavailable</h3>
-        <p class="page-sub">{{ ai_error }}</p>
-        <p class="page-sub">Your last answer has been saved. You can retry generating the next question or finish the interview to review your report.</p>
-        <div class="interview-actions">
-          <a class="btn btn-primary" href="{{ url_for('interview.room', session_id=session.id) }}">Retry next question</a>
-          <form method="post" action="{{ url_for('interview.finish', session_id=session.id) }}">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button class="btn btn-secondary" type="submit">Finish and view report</button>
-          </form>
-        </div>
-      </div>
-    {% elif session.status == "paused" %}
-      <div class="panel panel-pad paused-panel">
-        <h3>Interview paused</h3>
-        <p class="page-sub">Your progress is saved. Resume when you're ready to continue.</p>
-        <form method="post" action="{{ url_for('interview.resume', session_id=session.id) }}">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button class="btn btn-primary" type="submit">Resume interview</button>
-        </form>
-      </div>
-    {% elif turn %}
-      {% set meta = turn.ai_metadata or {} %}
-      <div class="meta-row">
-        {% if turn.source == "ai_generated" %}<span class="pill">AI-generated question</span>
-        {% elif turn.source == "follow_up" %}<span class="pill">Follow-up question</span>
-        {% elif turn.source == "bank_fallback" %}<span class="pill grey">Question bank</span>{% endif %}
-        {% if meta.get("category") %}<span class="pill grey">{{ meta.get("category")|capitalize }}</span>{% endif %}
-        {% if meta.get("question_type") %}<span class="pill grey">{{ meta.get("question_type")|replace("_", " ")|capitalize }}</span>{% endif %}
-        {% if meta.get("skill") %}<span class="pill grey">{{ meta.get("skill") }}</span>{% endif %}
-      </div>
-
-      <div class="q-card">
-        <div class="q-num">Question {{ current_main }}{% if turn.is_follow_up %} · follow-up{% endif %}</div>
-        <p class="q-text">{{ turn.question_text }}</p>
-      </div>
-
-      {% set ns = namespace(last=None) %}
-      {% for t in session.turns|reverse %}
-        {% if ns.last is none and t.answer and t.answer.evaluation and not t.answer.skipped %}
-          {% set ns.last = t %}
-        {% endif %}
-      {% endfor %}
-      {% if ns.last %}
-        <div class="last-score" aria-live="polite"><strong>Previous answer score:</strong> {{ ns.last.answer.evaluation.overall }} / 5 <span class="text-muted">— {{ ns.last.answer.evaluation.improvements }}</span></div>
+          {% endif %}
+        {% endfor %}
+      </section>
       {% endif %}
 
-      <form method="post" action="{{ url_for('interview.answer', session_id=session.id) }}" class="a-card" id="answerForm">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <input type="hidden" name="turn_id" value="{{ turn.id }}">
-        <input type="hidden" name="idempotency_key" value="{{ range(1,999999)|random }}">
-        <label class="form-label" for="answer">Your answer</label>
-        <textarea class="form-control" id="answer" rows="7" name="answer_text" placeholder="Speak or type your answer. Structure your response clearly. Include relevant context, your reasoning or actions, and outcomes or examples where appropriate." required></textarea>
-        <div class="answer-status-row">
-          <button type="button" class="btn btn-ghost btn-sm" id="voiceAnswerBtn" aria-pressed="false">Speak answer</button>
-          <span class="answer-status" id="answerStatus">Answer not submitted</span>
+      {% if ai_error %}
+        <div class="panel panel-pad retry-panel" role="alert">
+          <h3>AI is temporarily unavailable</h3>
+          <p class="page-sub">{{ ai_error }}</p>
+          <p class="page-sub">Your last answer has been saved. You can retry generating the next question or finish the interview to review your report.</p>
+          <div class="interview-actions">
+            <a class="btn btn-primary" href="{{ url_for('interview.room', session_id=session.id) }}">Retry next question</a>
+            <form method="post" action="{{ url_for('interview.finish', session_id=session.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn btn-secondary" type="submit">Finish and view report</button>
+            </form>
+          </div>
         </div>
-        <div class="interview-actions">
-          <button class="btn btn-primary" type="submit" id="submitAnswer">Submit answer</button>
+      {% elif session.status == "paused" %}
+        <div class="panel panel-pad paused-panel">
+          <h3>Interview paused</h3>
+          <p class="page-sub">Your progress is saved. Resume when you're ready to continue.</p>
+          <form method="post" action="{{ url_for('interview.resume', session_id=session.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn btn-primary" type="submit">Resume interview</button>
+          </form>
         </div>
-        <div id="aiLoading" hidden class="form-text" role="status" aria-live="polite"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Submitting and processing your response…</div>
-        <div class="form-text mt-2">After submission, your answer is evaluated and the session continues with the next question or a follow-up when applicable.</div>
-      </form>
+      {% elif turn %}
+        {% set meta = turn.ai_metadata or {} %}
+        {# ---------------- Main question area ---------------- #}
+        <section class="q-card question-focus" aria-label="Current question">
+          <div class="q-meta-row">
+            <span class="q-num">Question {{ current_main }}{% if turn.is_follow_up %} · follow-up{% endif %}</span>
+            <span class="q-badge q-badge-technical">{{ (meta.get("category") or session.category or "technical")|upper }}</span>
+            {% set diff = meta.get("difficulty") or session.difficulty %}
+            {% if diff %}<span class="q-badge q-badge-difficulty">{{ diff|upper }}</span>{% endif %}
+            {% if meta.get("question_type") %}<span class="pill grey">{{ meta.get("question_type")|replace("_", " ")|capitalize }}</span>{% endif %}
+            {% if meta.get("skill") %}<span class="pill grey">{{ meta.get("skill") }}</span>{% endif %}
+            {% if not meta.get("skill") and meta.get("role_family") %}<span class="pill grey">{{ meta.get("role_family")|replace("_", " ")|capitalize }}</span>{% endif %}
+            {% if turn.source == "ai_generated" %}<span class="pill">AI-generated question</span>
+            {% elif turn.source == "follow_up" %}<span class="pill">Follow-up question</span>
+            {% elif turn.source == "bank_fallback" %}<span class="pill grey">Question bank</span>{% endif %}
+          </div>
 
-      <div class="interview-actions">
-        <form method="post" action="{{ url_for('interview.skip', session_id=session.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-ghost btn-sm" type="submit">Skip question</button></form>
-        <form method="post" action="{{ url_for('interview.pause', session_id=session.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-ghost btn-sm" type="submit">Pause interview</button></form>
-        <form method="post" action="{{ url_for('interview.end', session_id=session.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-ghost btn-sm" type="submit" onclick="return confirm('End this interview now? You can still review your report.')">End interview</button></form>
-      </div>
-    {% endif %}
+          {% set cp = meta.get("coding_problem") %}
+          {% if cp %}
+            {# Structured coding / LeetCode-style problem presentation (no code execution). #}
+            <div class="coding-problem" aria-label="Coding problem">
+              {% if cp.get("problem_title") %}<h3 class="coding-title">{{ cp.get("problem_title") }}</h3>{% endif %}
+              {% if cp.get("difficulty_level") %}<span class="pill grey">Difficulty: {{ cp.get("difficulty_level") }}</span>{% endif %}
+              <p class="q-text coding-statement">{{ cp.get("problem_statement") or turn.question_text }}</p>
+              {% if cp.get("input_description") %}<div class="coding-section"><strong>Input</strong><div class="coding-body">{{ cp.get("input_description") }}</div></div>{% endif %}
+              {% if cp.get("output_description") %}<div class="coding-section"><strong>Output</strong><div class="coding-body">{{ cp.get("output_description") }}</div></div>{% endif %}
+              {% if cp.get("constraints") %}
+                <div class="coding-section"><strong>Constraints</strong><ul class="coding-list">
+                  {% for c in cp.get("constraints") %}<li>{{ c }}</li>{% endfor %}
+                </ul></div>
+              {% endif %}
+              {% if cp.get("examples") %}
+                <div class="coding-section"><strong>Examples</strong>
+                  {% for ex in cp.get("examples") %}
+                    <div class="coding-example">
+                      {% if ex.get("input") %}<div><code>Input:</code> {{ ex.get("input") }}</div>{% endif %}
+                      {% if ex.get("output") %}<div><code>Output:</code> {{ ex.get("output") }}</div>{% endif %}
+                      {% if ex.get("explanation") %}<div class="coding-example-note">{{ ex.get("explanation") }}</div>{% endif %}
+                    </div>
+                  {% endfor %}
+                </div>
+              {% endif %}
+              {% if cp.get("expected_approach") %}<div class="coding-section"><strong>Expected approach / concepts tested</strong><div class="coding-body">{{ cp.get("expected_approach") }}</div></div>{% endif %}
+            </div>
+          {% else %}
+            <div class="q-body">
+              <p class="q-text">{{ turn.question_text }}</p>
+              <span class="tech-illustration" aria-hidden="true">
+                <svg viewBox="0 0 48 48" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="10" width="32" height="28" rx="4"></rect><path d="M16 18h16M16 24h16M16 30h10"></path><circle cx="34" cy="32" r="3" fill="currentColor" stroke="none"></circle></svg>
+              </span>
+            </div>
+          {% endif %}
+        </section>
+
+        {% set ns = namespace(last=None) %}
+        {% for t in session.turns|reverse %}
+          {% if ns.last is none and t.answer and t.answer.evaluation and not t.answer.skipped %}
+            {% set ns.last = t %}
+          {% endif %}
+        {% endfor %}
+        {% if ns.last %}
+          <div class="last-score" aria-live="polite"><strong>Previous answer score:</strong> {{ ns.last.answer.evaluation.overall }} / 5 <span class="text-muted">— {{ ns.last.answer.evaluation.improvements }}</span></div>
+        {% endif %}
+
+        {# ---------------- Answer: typing + voice in one place ---------------- #}
+        <section class="a-card answer-workspace" aria-label="Your answer">
+          <form method="post" action="{{ url_for('interview.answer', session_id=session.id) }}" class="answer-form" id="answerForm">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="turn_id" value="{{ turn.id }}">
+            <input type="hidden" name="idempotency_key" value="{{ range(1,999999)|random }}">
+            <input type="hidden" name="integrity_json" value="">
+            <div class="answer-head">
+              <span class="answer-head-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-8.5 8.5 8.5 8.5 0 0 1-3.9-.9L3 21l1.9-5.6A8.5 8.5 0 0 1 12.5 3 8.38 8.38 0 0 1 21 11.5z"></path></svg>
+              </span>
+              <div class="answer-head-text">
+                <label class="form-label answer-label" for="answer">Your answer</label>
+                <p class="answer-instruction">Type your answer or click the microphone to speak...</p>
+              </div>
+            </div>
+            <div class="answer-input-wrap">
+              <textarea class="form-control answer-textarea" id="answer" rows="7" name="answer_text" placeholder="Type your answer or click the microphone to speak..." required aria-describedby="answerHint voiceStatus"></textarea>
+              {# Voice typing mic — inside answer box, bottom-right. Uses Web Speech API; separate from interview recording. #}
+              <button type="button" class="mic-toggle" id="voiceAnswerBtn" aria-pressed="false" aria-label="Start voice typing" title="Voice typing (speech to text)">
+                <svg class="mic-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="9" y="3" width="6" height="11" rx="3"></rect>
+                  <path d="M5 11a7 7 0 0 0 14 0"></path>
+                  <line x1="12" y1="18" x2="12" y2="21"></line>
+                  <line x1="8" y1="21" x2="16" y2="21"></line>
+                </svg>
+                <span class="mic-label" aria-hidden="true">Speak your answer</span>
+              </button>
+            </div>
+            <p class="form-text answer-hint" id="answerHint">Voice typing uses your browser microphone; recognized speech is added to this box and you can edit it.</p>
+            <p class="answer-integrity-note" id="answerIntegrityNote">Interview integrity: pasting into the answer field is restricted and recorded as a signal. Type your own answer; do not paste prepared responses. Speech-to-text, editing, and keyboard use are allowed. Signals are evidence, not proof of cheating.</p>
+            <p class="paste-notice" id="pasteNotice" role="status" aria-live="polite" hidden></p>
+            <p class="voice-status" id="voiceStatus" role="status" aria-live="polite">Voice input available</p>
+            <div class="answer-status-row">
+              <span class="answer-status" id="answerStatus">Answer not submitted</span>
+            </div>
+            <div class="interview-actions answer-actions answer-actions-primary">
+              <button class="btn btn-primary btn-submit" type="submit" id="submitAnswer">
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2L11 13"></path><path d="M22 2l-7 20-4-9-9-4 20-7z"></path></svg>
+                Submit answer
+              </button>
+            </div>
+            <div id="aiLoading" hidden class="form-text" role="status" aria-live="polite"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Evaluating your answer...</div>
+          </form>
+
+          {# Existing supported actions (unchanged workflow) #}
+          <div class="interview-actions room-nav">
+            <form method="post" action="{{ url_for('interview.skip', session_id=session.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-skip" type="submit">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4l7 8-7 8V4z"></path><path d="M13 4l7 8-7 8V4z"></path></svg>
+                Skip question
+              </button></form>
+            <form method="post" action="{{ url_for('interview.pause', session_id=session.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-ghost btn-sm" type="submit">Pause interview</button></form>
+            <form method="post" action="{{ url_for('interview.end', session_id=session.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-ghost btn-sm" type="submit" onclick="return confirm('End this interview now? You can still review your report.')">End interview</button></form>
+          </div>
+          <p class="answer-review-note">
+            <svg class="info-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><line x1="12" y1="11" x2="12" y2="16"></line><circle cx="12" cy="8" r="0.6" fill="currentColor" stroke="none"></circle></svg>
+            You can edit your transcription before submitting.
+          </p>
+        </section>
+      {% endif %}
     </div>
 
-    {# ---------------- Side: camera + transcript + monitoring ---------------- #}
+    {# ---------------- Side: one collapsible interview-monitoring panel ---------------- #}
     <aside class="room-side" aria-label="Camera, transcript and monitoring">
-      <div class="panel panel-pad camera-panel" id="cameraPanel" hidden>
-        <div class="camera-panel-head">
-          <span class="camera-status" id="cameraPanelStatus" data-state="connected"><span class="camera-status-dot" aria-hidden="true"></span><span>Camera</span></span>
+      <div class="monitoring-panel" id="monitoringPanel">
+        <div class="monitoring-panel-head">
+          <h4 class="section-title mb-0 monitoring-title">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 7l-7 5 7 5V7z"></path><rect x="1" y="5" width="15" height="14" rx="2"></rect></svg>
+            Interview monitoring
+          </h4>
+          <button type="button" class="monitoring-toggle" id="monitoringToggle" aria-expanded="true" aria-controls="monitoringBody" aria-label="Collapse interview monitoring">
+            <svg class="chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
+            <span class="monitoring-toggle-label sr-only">Hide</span>
+          </button>
         </div>
-        <video id="cameraPreviewActive" class="camera-preview camera-preview-active" autoplay muted playsinline aria-label="Your live camera"></video>
-        <video id="screenPreview" class="camera-preview camera-preview-screen" autoplay muted playsinline aria-label="Screen sharing preview" hidden></video>
-      </div>
+        <div class="monitoring-body" id="monitoringBody">
 
-      <div class="panel panel-pad transcript-panel">
-        <h4 class="section-title mb-0">Transcript</h4>
-        <div class="transcription-status" id="transcriptionStatus" data-state="pending" role="status" aria-live="polite">
-          <span id="transcriptionStatusText">Transcription ready</span>
+          <div class="panel panel-pad camera-panel" id="cameraPanel" hidden>
+            <div class="camera-panel-head">
+              <span class="camera-status" id="cameraPanelStatus" data-state="connected"><span class="camera-status-dot" aria-hidden="true"></span><span>Camera</span></span>
+            </div>
+            <div class="camera-panel-preview-label">Camera preview</div>
+            <div class="camera-live-wrap">
+              <video id="cameraPreviewActive" class="camera-preview-active" autoplay muted playsinline aria-label="Your live camera"></video>
+              <span class="live-badge" id="liveBadge"><span class="live-dot" aria-hidden="true"></span>Live</span>
+            </div>
+            
+          </div>
+
+          {# Monitoring status: camera + audio recording + screen sharing kept distinct from voice typing #}
+          <div class="panel panel-pad monitoring-panel-inner" aria-label="Monitoring status">
+            <ul class="monitoring-list monitoring-status">
+              <li class="mon-row">
+                <span class="mon-row-label"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 7l-7 5 7 5V7z"></path><rect x="1" y="5" width="15" height="14" rx="2"></rect></svg> Camera</span>
+                <span class="mon-state" id="monCamera"><span class="status-dot" aria-hidden="true"></span><span class="mon-value">On</span></span>
+              </li>
+              <li class="mon-row">
+                <span class="mon-row-label"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0"></path><line x1="12" y1="18" x2="12" y2="21"></line></svg> Audio recording</span>
+                <span class="mon-state" id="monMic"><span class="status-dot" aria-hidden="true"></span><span class="mon-value">Inactive</span></span>
+              </li>
+              <li class="mon-row">
+                <span class="mon-row-label"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"></rect><path d="M8 20h8M12 16v4"></path></svg> Screen sharing</span>
+                <span class="mon-state" id="monScreen"><span class="status-dot" aria-hidden="true"></span><span class="mon-value">Off</span></span>
+              </li>
+            </ul>
+            <span id="monSession" class="sr-only">leaving this window is recorded as a signal, not proof of misconduct</span>
+            <p class="form-text mt-1">Automated signals only; never proof of cheating and never affect scores.</p>
+            <div class="mon-info-box" role="note">Voice typing and interview recording work separately.</div>
+          </div>
+
+          {# Optional screen sharing (existing, explicit permission + separate consent) #}
+          
+
+          {# Existing live transcript panel (kept; separate from voice typing + recording) #}
+          <div class="panel panel-pad transcript-panel">
+            <h4 class="section-title mb-0">Transcript</h4>
+            <div class="transcription-status" id="transcriptionStatus" data-state="pending" role="status" aria-live="polite">
+              <span id="transcriptionStatusText">Transcription ready</span>
+            </div>
+            <div class="mic-status" id="micStatus" data-state="unknown"><span class="camera-status-dot" aria-hidden="true"></span><span id="micStatusText">Microphone</span></div>
+            <p class="live-transcript" id="liveTranscript" aria-live="polite">Speak to see your transcript appear here, or type your answer.</p>
+            <label class="form-label" for="finalTranscript">Final answer text</label>
+            <textarea class="form-control" id="finalTranscript" rows="4" placeholder="Your transcribed answer appears here; review your recorded answer above."></textarea>
+            <p class="form-text">Transcription may vary. You can review/edit your answer; your original recording is kept.</p>
+          </div>
+
+          {# Clear permission / device error area #}
+          <p class="camera-permission-help monitoring-permission-help" id="monitoringPermissionHelp" hidden></p>
         </div>
-        <div class="mic-status" id="micStatus" data-state="unknown"><span class="camera-status-dot" aria-hidden="true"></span><span id="micStatusText">Microphone</span></div>
-        <p class="live-transcript" id="liveTranscript" aria-live="polite">Speak to see your transcript appear here, or type your answer.</p>
-        <label class="form-label" for="finalTranscript">Final answer text</label>
-        <textarea class="form-control" id="finalTranscript" rows="4" placeholder="Your transcribed answer appears here; review your recorded answer above."></textarea>
-        <p class="form-text">Transcription may vary. You can review/edit your answer; your original recording is kept.</p>
-      </div>
-
-      <div class="panel panel-pad monitoring-panel" aria-label="Monitoring">
-        <h4 class="section-title mb-0">Monitoring</h4>
-        <ul class="monitoring-list">
-          <li>Camera: <span id="monCamera">—</span></li>
-          <li>Microphone: <span id="monMic">—</span></li>
-          <li>Screen sharing: <span id="monScreen">not sharing</span></li>
-          <li>This session: <span id="monSession">leaving this window is recorded as a signal, not proof of misconduct</span></li>
-        </ul>
-        <p class="form-text mt-1">Automated signals only; never proof of cheating and never affect scores.</p>
       </div>
     </aside>
   </div>
@@ -278,6 +399,7 @@ window.INTERVIA_CAMERA = {
   csrfToken: {{ csrf_token()|tojson }},
   paused: {{ (session.status == 'paused')|tojson }},
   urls: {
+    startInterview: {{ url_for('interview.start', session_id=session.id)|tojson }},
     start: {{ url_for('interview.recording_start', session_id=session.id)|tojson }},
     chunk: {{ url_for('interview.recording_chunk', recording_id=0)|tojson }},
     events: {{ url_for('interview.recording_events', recording_id=0)|tojson }},
@@ -308,11 +430,23 @@ window.initAnswerForm = function () {
   var textarea = document.getElementById("answer");
   var turnInput = form.querySelector('input[name="turn_id"]');
   var key = turnInput ? ("intervia_answer_" + turnInput.value) : null;
+  // integrity signals (non-invasive; no clipboard contents read)
+  var integrity = { paste_events: [], typing_detected: false, speech_to_text_used: false, edited_after_paste: false, answer_started_at_ms: Date.now() };
+  form._integrity = integrity;
+  var hiddenIntegrity = form.querySelector('input[name="integrity_json"]');
+  var syncIntegrity = function () {
+    if (!hiddenIntegrity) return;
+    integrity.answer_duration_seconds = Math.max(0, (Date.now() - integrity.answer_started_at_ms) / 1000);
+    integrity.paste_count = integrity.paste_events.length;
+    try { integrity.screen_sharing_active = !!(window.InterviaScreenShare && window.InterviaScreenShare.snapshot().sharing); } catch (e) { integrity.screen_sharing_active = false; }
+    try { hiddenIntegrity.value = JSON.stringify(integrity); } catch (e) {}
+  };
   if (key && textarea) {
     try {
       var saved = window.localStorage.getItem(key);
       if (saved && !textarea.value) textarea.value = saved;
       textarea.addEventListener("input", function () {
+        integrity.typing_detected = true;
         try { window.localStorage.setItem(key, textarea.value); } catch (e) {}
       });
       form.addEventListener("submit", function () {
@@ -320,14 +454,56 @@ window.initAnswerForm = function () {
       });
     } catch (e) {}
   }
-  form.addEventListener("submit", function () {
+  if (textarea) {
+    // ---- Paste integrity: restrict + monitor; never read clipboard contents ----
+    textarea.addEventListener("paste", function (ev) {
+      var rec = { timestamp_ms: Date.now(), source: "answer_field" }; // no clipboard contents
+      integrity.paste_events.push(rec);
+      integrity.edited_after_paste = true;
+      syncIntegrity();
+      try { if (window.InterviaCamera && window.InterviaCamera._recordEventForTest) window.InterviaCamera._recordEventForTest("answer_paste", "Pasted into answer field", rec); } catch (e) {}
+      var notice = document.getElementById("pasteNotice");
+      if (notice) { notice.hidden = false; notice.textContent = "Pasting is restricted during this interview. Pasting was detected; it is recorded as an interview-integrity signal (not proof of cheating). Please type your answer."; }
+      // Prevent clipboard paste into the answer field during an active interview.
+      try { ev.preventDefault(); } catch (e) {}
+    }, false);
+    // Do NOT block normal typing, keyboard navigation, editing, or speech-to-text.
+    ["keydown", "keyup", "input", "cut", "change"].forEach(function (evt) {
+      textarea.addEventListener(evt, syncIntegrity, false);
+    });
+  }
+  // ---- Duplicate-submit prevention + professional loading ----
+  var submitting = false;
+  form.addEventListener("submit", function (ev) {
+    if (submitting) { ev.preventDefault(); return; }      // ignore rapid repeat clicks
+    submitting = true;
+    syncIntegrity();
     var btn = document.getElementById("submitAnswer");
     var loading = document.getElementById("aiLoading");
-    if (btn) { btn.disabled = true; btn.textContent = "Submitting…"; }
-    if (loading) loading.hidden = false;
+    if (btn) { btn.disabled = true; btn.setAttribute("aria-busy", "true"); btn.innerHTML = '<span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Evaluating your answer...'; }
+    if (loading) { loading.hidden = false; loading.textContent = "Evaluating your answer..."; }
+    var ansEl = document.getElementById("answerStatus");
+    if (ansEl) ansEl.textContent = "Evaluating your answer...";
   });
 };
 window.initAnswerForm();
+</script>
+<script>
+/* Collapsible monitoring panel (vanilla JS; no new dependencies). */
+(function () {
+  var toggle = document.getElementById("monitoringToggle");
+  var body = document.getElementById("monitoringBody");
+  var panel = document.getElementById("monitoringPanel");
+  if (!toggle || !body) return;
+  toggle.addEventListener("click", function () {
+    var expanded = toggle.getAttribute("aria-expanded") === "true";
+    toggle.setAttribute("aria-expanded", expanded ? "false" : "true");
+    body.hidden = expanded;
+    if (panel) panel.classList.toggle("is-collapsed", expanded);
+    var lbl = toggle.querySelector(".monitoring-toggle-label");
+    if (lbl) lbl.textContent = expanded ? "Show" : "Hide";
+  });
+})();
 </script>
 <script src="{{ url_for('static', filename='js/interview_camera.js') }}"></script>
 <script src="{{ url_for('static', filename='js/interview_transcription.js') }}"></script>

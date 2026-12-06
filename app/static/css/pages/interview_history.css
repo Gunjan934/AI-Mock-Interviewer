@@ -1,0 +1,42 @@
+/* Interview History — clean cards + three-dot menu + dialogs. Scoped .ih-*. */
+.ih-list { display: flex; flex-direction: column; gap: var(--space-3); }
+.ih-card { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); padding: var(--space-4) var(--space-5); position: relative; }
+.ih-card-main { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); flex: 1; min-width: 0; flex-wrap: wrap; }
+.ih-card-heading { min-width: 0; flex: 1; }
+.ih-title { font-size: 1.08rem; font-weight: var(--weight-bold); color: var(--color-text); display: inline-block; margin-bottom: 0.4rem; }
+.ih-title:hover { color: var(--color-primary); text-decoration: underline; }
+.ih-meta { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); font-size: var(--text-sm); color: var(--color-text-secondary); }
+.ih-meta-item { display: inline-flex; gap: 0.35rem; align-items: baseline; }
+.ih-meta-label { font-size: var(--text-xs); text-transform: uppercase; letter-spacing: var(--tracking-caps); font-weight: var(--weight-semibold); color: var(--color-text-secondary); }
+.ih-topic { margin-top: 0.4rem; font-size: var(--text-sm); color: var(--color-text-muted); }
+.ih-view { flex-shrink: 0; }
+
+/* three-dot */
+.ih-menu-wrap { position: relative; flex-shrink: 0; }
+.ih-kebab { width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--color-text-secondary); cursor: pointer; }
+.ih-kebab:hover { background: var(--color-surface-alt); color: var(--color-text); border-color: var(--color-border); }
+.ih-kebab:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.ih-menu { position: absolute; right: 0; top: calc(100% + 4px); min-width: 170px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); box-shadow: var(--shadow-md); padding: 6px; z-index: 40; }
+.ih-menu[hidden] { display: none; }
+.ih-menu-item { display: flex; align-items: center; gap: 0.5rem; width: 100%; padding: 0.5rem 0.6rem; border: 0; background: transparent; border-radius: var(--radius-sm); font-size: var(--text-sm); color: var(--color-text); text-align: left; cursor: pointer; text-decoration: none; font-family: inherit; }
+.ih-menu-item:hover { background: var(--color-surface-alt); }
+.ih-menu-item:focus-visible { outline: 3px solid var(--color-focus); outline-offset: -1px; }
+.ih-menu-ico { width: 16px; text-align: center; color: var(--color-text-secondary); }
+.ih-menu-danger { color: var(--color-danger); }
+.ih-menu-danger:hover { background: var(--color-danger-soft); }
+
+/* dialogs */
+.ih-dialog { border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 0; max-width: 460px; width: calc(100% - 2rem); box-shadow: var(--shadow-md); }
+.ih-dialog::backdrop { background: rgba(52, 60, 70, 0.4); }
+.ih-dialog form { padding: var(--space-5); }
+.ih-dialog-title { margin: 0 0 var(--space-3); font-size: 1.1rem; }
+.ih-dialog-text { color: var(--color-text-secondary); line-height: 1.55; margin: 0 0 var(--space-4); }
+.ih-dialog-hint { font-size: var(--text-sm); color: var(--color-text-muted); margin: var(--space-2) 0 var(--space-4); }
+.ih-dialog-actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
+
+@media (max-width: 640px) {
+  .ih-card { flex-direction: column; }
+  .ih-menu-wrap { align-self: flex-end; }
+  .ih-menu { right: 0; }
+}
+

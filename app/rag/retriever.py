@@ -48,8 +48,13 @@ def retrieve(
     top_k: int | None = None,
     similarity_threshold: float | None = None,
     config: dict | None = None,
+    store_collection: str | None = None,
 ) -> dict[str, Any]:
-    """Return retrieval results for *query* as a dict (status, results, ...)."""
+    """Return retrieval results for *query* as a dict (status, results, ...).
+
+    ``store_collection`` selects the Chroma collection to search (defaults to
+    ``RAG_COLLECTION_NAME``); ``collection`` is the metadata filter inside it.
+    """
     cfg = config or get_rag_config()
     query = (query or "").strip()
     if not query:
@@ -60,7 +65,7 @@ def retrieve(
 
     store = get_store(
         cfg.get("RAG_VECTOR_STORE_PATH"),
-        cfg.get("RAG_COLLECTION_NAME", "interview_knowledge"),
+        store_collection or cfg.get("RAG_COLLECTION_NAME", "interview_knowledge"),
         embedding_function=get_embeddings(cfg.get("RAG_EMBEDDING_MODEL")),
     )
     where = build_where_filter(user_id, collection=collection, document_ids=document_ids)

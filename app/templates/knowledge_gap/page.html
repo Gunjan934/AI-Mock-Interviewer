@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}{{ doc.original_filename }} · Page {{ page_number }} · Intervia{% endblock %}
+{% block crumb %}Knowledge Gap Detector / {{ doc.original_filename }}{% endblock %}
+{% block head %}<link href="{{ url_for('static', filename='css/pages/knowledge_gap.css') }}" rel="stylesheet">{% endblock %}
+{% block content %}
+
+<div class="page-header page-header--row">
+  <div>
+    <h1 class="page-title">{{ doc.original_filename }}</h1>
+    <p class="page-sub">Extracted page/section {{ page_number }} of {{ total_pages }} · {{ doc.file_type|upper }} · your private document</p>
+  </div>
+  <div class="page-actions mt-0">
+    <a class="btn btn-ghost" href="javascript:history.back()">Back</a>
+    {% if doc.filename %}
+    <a class="btn btn-secondary" href="{{ url_for('knowledge_gap.document_file', document_id=doc.id) }}" target="_blank" rel="noopener">Open original</a>
+    {% endif %}
+  </div>
+</div>
+
+<div class="panel panel-pad kg-page-viewer">
+  {% if page %}
+    {% if page.section %}<p class="eyebrow">Section: {{ page.section }}</p>{% endif %}
+    <pre class="kg-page-text">{{ page.original_text }}</pre>
+  {% else %}
+    <p class="form-text">This page has no extracted text.</p>
+  {% endif %}
+</div>
+
+<nav class="kg-page-nav" aria-label="Page navigation">
+  {% if page_number > 1 %}
+  <a class="btn btn-secondary btn-sm" href="{{ url_for('knowledge_gap.document_page', document_id=doc.id, page_number=page_number-1) }}">← Previous page</a>
+  {% endif %}
+  <span class="form-text">Page {{ page_number }} / {{ total_pages }}</span>
+  {% if page_number < total_pages %}
+  <a class="btn btn-secondary btn-sm" href="{{ url_for('knowledge_gap.document_page', document_id=doc.id, page_number=page_number+1) }}">Next page →</a>
+  {% endif %}
+</nav>
+
+{% endblock %}

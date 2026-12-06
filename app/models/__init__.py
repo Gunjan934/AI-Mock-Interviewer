@@ -8,8 +8,17 @@ from app.models.interview_monitoring_event import InterviewMonitoringEvent  # no
 from app.models.interview_audio_analysis import InterviewAudioAnalysis  # noqa: F401
 from app.models.interview_screen_recording import InterviewScreenRecording  # noqa: F401
 from app.models.job_description import JobDescription, JobRequirement  # noqa: F401
-from app.models.knowledge import KnowledgeDocument  # noqa: F401
+from app.models.knowledge_gap import (  # noqa: F401
+    GapAnalysis,
+    GapDocument,
+    GapEvidence,
+    GapLearningTopic,
+    GapPage,
+    GapQuestion,
+    GapSkill,
+)
 from app.models.profile import CandidateProfile  # noqa: F401
 from app.models.question import Question  # noqa: F401
 from app.models.resume import Resume, ResumeFact  # noqa: F401
 from app.models.user import User  # noqa: F401
+

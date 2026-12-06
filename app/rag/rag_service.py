@@ -65,35 +65,6 @@ def _generate_json(ai_service, prompt_name: str, context: dict, *, temperature: 
     return raw
 
 
-def grounded_answer(query: str, *, user_id: int, ai_service, collection: str | None = None, document_ids=None, top_k=None, app=None) -> dict[str, Any]:
-    ctx = retrieve_context(query, user_id=user_id, collection=collection, document_ids=document_ids, top_k=top_k, app=app)
-    if ctx["context"].get("status") == "NO_RELEVANT_CONTEXT" or not ctx["context"].get("has_context"):
-        return {
-            "ok": True,
-            "grounded": False,
-            "insufficient_context": True,
-            "answer": "I could not find sufficiently relevant information in the selected knowledge base for this question.",
-            "sources": [],
-            "retrieval": ctx["retrieval"],
-            "context": ctx["context"],
-        }
-    try:
-        payload = _generate_json(ai_service, "rag.answer_generation", {
-            "question": query,
-            "context": ctx["context"]["context_text"],
-        }, temperature=0.1, max_tokens=1200)
-    except Exception as e:
-        raise RAGGenerationError(f"Grounded answer generation failed: {e}") from e
-    payload.update({
-        "ok": True,
-        "grounded": not bool(payload.get("insufficient_context", False)),
-        "sources": ctx["context"].get("sources", []),
-        "retrieval": ctx["retrieval"],
-        "context": ctx["context"],
-    })
-    return payload
-
-
 def rag_interview_question(*, user_id: int, ai_service, role: str, category: str, difficulty: str, topic: str = "", collection: str | None = None, app=None) -> dict[str, Any]:
     query = f"{role} {category} {topic}".strip() or role or "interview question"
     ctx = retrieve_context(query, user_id=user_id, collection=collection, app=app)

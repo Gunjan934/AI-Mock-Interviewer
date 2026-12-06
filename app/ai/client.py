@@ -177,6 +177,7 @@ class AIService:
         json_mode: bool = False,
         schema: dict | None = None,
         use_fallback: bool = True,
+        timeout: float | None = None,
     ) -> ChatResult:
         """Send *prompt* and return a :class:`ChatResult`.
 
@@ -220,6 +221,7 @@ class AIService:
                 temperature=temperature,
                 max_tokens=max_tokens,
                 json_mode=json_mode,
+                timeout=timeout,
             )
         except AIProviderError as exc:
             logger.warning("AI provider error code=%s", exc.code)

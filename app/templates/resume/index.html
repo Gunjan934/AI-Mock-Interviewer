@@ -1,8 +1,11 @@
 {% extends "base.html" %}
 {% import "components/macros.html" as ui %}
-{% block title %}Resume — Intervia{% endblock %}
+{% block title %}Resume – Intervia{% endblock %}
 {% block crumb %}Resume{% endblock %}
-{% block head %}<link href="{{ url_for('static', filename='css/pages/interview.css') }}" rel="stylesheet">{% endblock %}
+{% block head %}
+<link href="{{ url_for('static', filename='css/pages/interview.css') }}" rel="stylesheet">
+<link href="{{ url_for('static', filename='css/pages/resume_management.css') }}" rel="stylesheet">
+{% endblock %}
 {% block content %}
 <div class="page-header">
   <h1 class="page-title">Resume</h1>
@@ -32,23 +35,49 @@
 
 <h3 class="section-title section-spaced">Your resumes</h3>
 {% if resumes %}
-<div class="panel panel-pad list-flat">
+<div class="rp-list" id="rpList">
 {% for r in resumes %}
-  <div class="list-row">
-    <div class="avatar-dot" aria-hidden="true">{{ ui.icon('doc', 'ico') }}</div>
-    <div class="flex-1 minw-0">
-      <strong>{{ r.filename }}</strong><br>
-      <small>{{ r.created_at.date() }} · {{ (r.file_size / 1024)|round(1) }} KB</small>
-      {% if r.status == "failed" %}<br><small><a href="{{ url_for('resume.review', resume_id=r.id) }}">Extraction may be incomplete — review and fill in details manually</a></small>{% endif %}
+  <article class="rp-card panel" data-resume-id="{{ r.id }}" data-filename="{{ r.filename }}" id="resume-{{ r.id }}">
+    <button type="button" class="rp-preview-trigger" data-preview-url="{{ url_for('resume.file', resume_id=r.id) }}" data-preview-name="{{ r.filename }}"
+            aria-label="Open preview of {{ r.filename }}">
+      <div class="rp-card-main">
+        <div class="avatar-dot" aria-hidden="true">{{ ui.icon('doc', 'ico') }}</div>
+        <div class="flex-1 minw-0">
+          <strong class="rp-name">{{ r.filename }}</strong><br>
+          <small>{{ r.created_at.date() }} · {{ (r.file_size / 1024)|round(1) }} KB</small>
+          {% if r.status == "failed" %}<br><small><a href="{{ url_for('resume.review', resume_id=r.id) }}">Extraction may be incomplete · review and fill in details manually</a></small>{% endif %}
+        </div>
+        <div>{{ ui.status_pill(r.status) }}</div>
+      </div>
+    </button>
+
+    <div class="rp-actions">
+      <a class="btn btn-sm btn-outline-primary" href="{{ url_for('resume.recommend', resume_id=r.id) }}">Find jobs</a>
+      <a class="btn btn-sm btn-outline-primary" href="{{ url_for('resume.review', resume_id=r.id) }}">Review</a>
+
+      {# ---- three-dot menu ---- #}
+      <div class="ih-menu-wrap" data-menu-root>
+        <button type="button" class="ih-kebab" aria-label="Actions for {{ r.filename }}" aria-haspopup="menu" aria-expanded="false" data-menu-toggle>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true" focusable="false"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>
+        </button>
+        <div class="ih-menu" role="menu" hidden data-menu>
+          <button type="button" class="ih-menu-item" role="menuitem" data-rp-action="view" data-preview-url="{{ url_for('resume.file', resume_id=r.id) }}" data-preview-name="{{ r.filename }}">
+            <span class="ih-menu-ico" aria-hidden="true">👁</span> View Resume
+          </button>
+          <button type="button" class="ih-menu-item" role="menuitem" data-rp-action="rename" data-resume-id="{{ r.id }}" data-current-name="{{ r.filename }}" data-rename-url="{{ url_for('resume.rename', resume_id=r.id) }}">
+            <span class="ih-menu-ico" aria-hidden="true">✎</span> Rename
+          </button>
+          <button type="button" class="ih-menu-item ih-menu-danger" role="menuitem" data-rp-action="delete" data-resume-id="{{ r.id }}" data-name="{{ r.filename }}" data-delete-url="{{ url_for('resume.delete', resume_id=r.id) }}">
+            <span class="ih-menu-ico" aria-hidden="true">🗑</span> Delete
+          </button>
+        </div>
+      </div>
     </div>
-    <div>{{ ui.status_pill(r.status) }}</div>
-    <a class="btn btn-sm btn-outline-primary" href="{{ url_for('resume.recommend', resume_id=r.id) }}">Find jobs</a>
-    <a class="btn btn-sm btn-outline-primary" href="{{ url_for('resume.review', resume_id=r.id) }}">Review</a>
-  </div>
+  </article>
 {% endfor %}
 </div>
 {% else %}
-{{ ui.empty_state("▤", "No resume uploaded yet", "Upload a PDF resume to extract skills, education, and experience for review.", none, none) }}
+{{ ui.empty_state("📄", "No resume uploaded yet", "Upload a PDF resume to extract skills, education, and experience for review.", none, none) }}
 {% endif %}
 
 <h3 class="section-title section-spaced">Resume-Based Interview</h3>
@@ -68,4 +97,53 @@
     <a class="btn btn-primary" href="#resume-upload">Upload a resume</a>
   {% endif %}
 </div>
+
+{# ============================ PDF preview modal ============================ #}
+<dialog class="rp-dialog" id="rpPreviewDialog" aria-labelledby="rpPreviewName">
+  <div class="rp-preview">
+    <header class="rp-preview-head">
+      <h3 class="rp-preview-title" id="rpPreviewName">Resume</h3>
+      <div class="rp-preview-tools">
+        <button type="button" class="ih-kebab" id="rpZoomOut" aria-label="Zoom out">−</button>
+        <button type="button" class="ih-kebab" id="rpZoomReset" aria-label="Reset zoom">⟲</button>
+        <button type="button" class="ih-kebab" id="rpZoomIn" aria-label="Zoom in">+</button>
+        <button type="button" class="ih-kebab" id="rpPreviewClose" aria-label="Close preview">✕</button>
+      </div>
+    </header>
+    <div class="rp-preview-body" id="rpPreviewBody">
+      <iframe id="rpFrame" class="rp-frame" title="Resume PDF preview" referrerpolicy="no-referrer"></iframe>
+    </div>
+  </div>
+</dialog>
+
+{# ============================ Rename dialog ============================ #}
+<dialog class="ih-dialog" id="rpRenameDialog" aria-labelledby="rpRenameTitle">
+  <form method="post" id="rpRenameForm">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <h3 class="ih-dialog-title" id="rpRenameTitle">Rename resume</h3>
+    <label class="form-label" for="rpRenameInput">Name</label>
+    <input class="form-control" id="rpRenameInput" name="filename" type="text" maxlength="255" required>
+    <div class="ih-dialog-actions">
+      <button type="button" class="btn btn-secondary" data-rp-rename-cancel>Cancel</button>
+      <button type="submit" class="btn btn-primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+{# ============================ Delete confirm ========================== #}
+<dialog class="ih-dialog" id="rpDeleteDialog" aria-labelledby="rpDeleteTitle">
+  <form method="post" id="rpDeleteForm">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <h3 class="ih-dialog-title" id="rpDeleteTitle">Delete resume?</h3>
+    <p class="ih-dialog-text">This permanently deletes <strong id="rpDeleteName"></strong> and its extracted information. This cannot be undone.</p>
+    <div class="ih-dialog-actions">
+      <button type="button" class="btn btn-secondary" data-rp-delete-cancel>Cancel</button>
+      <button type="submit" class="btn btn-danger">Delete</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/resume_management.js') }}" defer></script>
 {% endblock %}

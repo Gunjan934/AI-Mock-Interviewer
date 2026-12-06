@@ -130,13 +130,21 @@ def decide(ai_service, *, category: str, role: str, difficulty: str,
            current_question: str, candidate_answer: str,
            asked_questions: list[str], follow_ups_used: int,
            follow_up_limit: int, main_answered: int,
-           questions_remaining: int, mode: str = "general") -> dict:
+           questions_remaining: int, mode: str = "general",
+           jd_title: str = "", jd_requirements: str = "",
+           role_profile: str = "", role_family_label: str = "",
+           question_type: str = "", skill: str = "",
+           job_family: str = "", reason_hint: str = "") -> dict:
     """Two-step agent decision (validated dict).
 
     Step 1 (agent_action prompt): FOLLOW_UP | CLARIFY | NEXT_QUESTION |
     FINISH. Step 2 (only when needed): the follow-up or clarification
     message is generated with its dedicated prompt. NEXT_QUESTION/FINISH
     never involve message generation.
+
+    Follow-ups are kept strictly relevant to the selected job role and the
+    current question; job context (title/requirements/role profile) is
+    passed through to both steps when available.
     """
     try:
         context = {
@@ -150,17 +158,30 @@ def decide(ai_service, *, category: str, role: str, difficulty: str,
             "follow_ups_used": str(follow_ups_used),
             "main_answered": str(main_answered),
             "questions_remaining": str(questions_remaining),
-            "reason_hint": "",
+            "reason_hint": str(reason_hint or "")[:500],
+            # JD-primary role context (never invented; empty when absent)
+            "jd_title": str(jd_title or "")[:200],
+            "jd_requirements": str(jd_requirements or "")[:1500],
+            "role_profile": str(role_profile or "")[:1500],
+            "role_family_label": str(role_family_label or job_family or ""),
+            "question_type": str(question_type or ""),
+            "skill": str(skill or "")[:200],
         }
         # Tolerant parse: extract JSON with formatting tolerance, then apply strict
         # action/state validation. (Avoids brittle pre-schema rejection of harmless
         # differences like missing reason or wrapper shapes.)
+        #
+        # PERFORMANCE: a SINGLE NVIDIA call returns BOTH the action AND, when
+        # applicable, the follow-up/clarification question. Previously this was
+        # two sequential calls (action + message). We only fall back to a second
+        # `_generate_message` call when a follow-up is chosen but no usable
+        # question was returned in this response.
         result = ai_service.complete(
             "",
             prompt_name=agent_prompt_name(category),
             prompt_context=context,
             temperature=0.2,
-            max_tokens=400,
+            max_tokens=500,
             json_mode=True,
             use_fallback=False,
         )
@@ -178,15 +199,22 @@ def decide(ai_service, *, category: str, role: str, difficulty: str,
             follow_ups_used=follow_ups_used, follow_up_limit=follow_up_limit,
         )
         if decision["action"] in (ACTION_FOLLOW_UP, ACTION_CLARIFY):
-            prompt_name = (
-                "interview.follow_up_generation"
-                if decision["action"] == ACTION_FOLLOW_UP
-                else "interview.clarify_generation"
-            )
-            context["reason_hint"] = decision["reason"] or "(follow-up) "
-            decision["message"] = _generate_message(
-                ai_service, prompt_name, context, asked_questions
-            )
+            inline = _coerce_text(_pick(raw, "question", "message", "follow_up", "clarification"))
+            if inline and len(inline) > _MAX_MESSAGE_CHARS:
+                inline = inline[:_MAX_MESSAGE_CHARS]
+            message = ""
+            if inline and normalize_text(inline) not in {normalize_text(t) for t in asked_questions}:
+                message = inline
+            else:
+                # Fallback: one extra call ONLY when no usable inline question.
+                prompt_name = (
+                    "interview.follow_up_generation"
+                    if decision["action"] == ACTION_FOLLOW_UP
+                    else "interview.clarify_generation"
+                )
+                context["reason_hint"] = decision["reason"] or "(follow-up) "
+                message = _generate_message(ai_service, prompt_name, context, asked_questions)
+            decision["message"] = message
         logger.info("agent decision action=%s follow_ups_used=%s remaining=%s",
                     decision["action"], follow_ups_used, questions_remaining)
         return decision

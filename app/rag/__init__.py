@@ -14,7 +14,8 @@ resume → job-recommendation pipeline:
 * :mod:`app.rag.job_recommendation_chain` / ``prompts`` / ``llm_adapter`` /
   ``job_recommendation_service`` — resume → job recommendations.
 
-The ``interview_knowledge`` (knowledge base) flows remain in
-``app.services.knowledge_service``; the resume→job pipeline lives in
-``job_ingestion`` / ``job_recommendation_service``.
+The resume→job pipeline lives in ``job_ingestion`` /
+``job_recommendation_service``. The Interview Knowledge Gap Detector
+(``app.knowledge_gap``) reuses the same embeddings/vector store with its own
+collection and metadata isolation.
 """

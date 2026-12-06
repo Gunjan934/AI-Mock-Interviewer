@@ -1,7 +1,7 @@
 import os
 import uuid
 
-from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
+from flask import Blueprint, current_app, flash, jsonify, redirect, render_template, request, send_file, url_for
 from flask_login import current_user, login_required
 from werkzeug.utils import secure_filename
 
@@ -21,9 +21,22 @@ from app.services.resume_interview_service import (
     build_resume_facts_text,
     create_resume_interview_session,
 )
-from app.services.resume_service import checksum_bytes, extract_basic_facts, extract_text_from_pdf
+from app.services.resume_service import (
+    checksum_bytes,
+    extract_basic_facts,
+    extract_text_from_pdf,
+    is_insufficient_text,
+)
 
 bp = Blueprint("resume", __name__, url_prefix="/resume")
+
+
+def _truncate_utf8(text: str, max_bytes: int) -> str:
+    """Truncate to at most max_bytes UTF-8 bytes without splitting a character."""
+    data = (text or "").encode("utf-8")
+    if len(data) <= max_bytes:
+        return text or ""
+    return data[:max_bytes].decode("utf-8", "ignore")
 
 
 def _save_upload(file_storage):
@@ -70,8 +83,12 @@ def index():
                 path = os.path.join(current_app.config["UPLOAD_FOLDER"], resume.stored_filename)
                 try:
                     text = extract_text_from_pdf(path)
-                    resume.raw_text = text[:20000]
+                    # Store raw text with a safe UTF-8 byte cap (MySQL TEXT limit);
+                    # skill extraction uses the FULL text above, nothing is dropped.
+                    resume.raw_text = _truncate_utf8(text, 60000)
+                    insufficient = is_insufficient_text(text)
                     resume.status = "parsed" if text else "failed"
+                    # Always run extraction on the FULL extracted text (not truncated).
                     facts = extract_basic_facts(text)
                     for key, value in facts.items():
                         db.session.add(ResumeFact(
@@ -79,7 +96,16 @@ def index():
                             field_value=value, provenance=PROVENANCE_DOC,
                         ))
                     db.session.commit()
-                    flash("Resume uploaded and parsed. Review the extracted information.", "success")
+                    if insufficient:
+                        # Scanned / image-only or near-empty PDF: say so plainly.
+                        flash(
+                            "Resume uploaded, but very little text could be extracted from the PDF. "
+                            "If it is a scanned or image-based document, OCR may be required. "
+                            "Review the extracted information carefully.",
+                            "warning",
+                        )
+                    else:
+                        flash("Resume uploaded and parsed. Review the extracted information.", "success")
                 except Exception:
                     resume.status = "failed"
                     db.session.commit()
@@ -121,19 +147,88 @@ def recommend(resume_id: int):
     return render_template("resume/recommendations.html", result=result, resume=resume)
 
 
+@bp.route("/<int:resume_id>/file", methods=["GET"])
+@login_required
+def file(resume_id: int):
+    """Serve the original uploaded PDF privately (authenticated + owned).
+
+    Not a public static URL; path is server-generated + verified to stay under
+    UPLOAD_FOLDER. Used by the in-page PDF preview and downloads.
+    """
+    resume = Resume.query.filter_by(id=resume_id, user_id=current_user.id).first_or_404()
+    stored = resume.stored_filename or ""
+    upload_root = os.path.abspath(current_app.config["UPLOAD_FOLDER"])
+    path = os.path.abspath(os.path.join(upload_root, stored))
+    # prevent traversal; only serve inside the upload root
+    if not (path == upload_root or path.startswith(upload_root + os.sep)):
+        from flask import abort
+        abort(404)
+    if not stored or not os.path.exists(path):
+        from flask import abort
+        abort(404)
+    return send_file(
+        path,
+        mimetype="application/pdf",
+        as_attachment=False,
+        download_name=resume.filename or "resume.pdf",
+    )
+
+
+@bp.route("/<int:resume_id>/rename", methods=["POST"])
+@login_required
+def rename(resume_id: int):
+    """Rename a resume's display filename only (not the stored PDF)."""
+    resume = Resume.query.filter_by(id=resume_id, user_id=current_user.id).first_or_404()
+    data = request.get_json(silent=True) or {}
+    new_name = (data.get("filename") if request.is_json else request.form.get("filename"))
+    new_name = (new_name or "").strip()
+    if not new_name:
+        if request.is_json:
+            return jsonify({"ok": False, "error": "Please enter a name."}), 400
+        flash("Please enter a name.", "danger")
+        return redirect(url_for("resume.index"))
+    # keep a .pdf suffix; rename display name only, NOT stored_filename
+    if not new_name.lower().endswith(".pdf"):
+        new_name = new_name + ".pdf"
+    resume.filename = new_name[:255]
+    db.session.commit()
+    if request.is_json or request.headers.get("X-Requested-With") == "XMLHttpRequest" or \
+       (request.accept_mimetypes.best or "") == "application/json":
+        return jsonify({"ok": True, "filename": resume.filename})
+    flash("Resume renamed.", "success")
+    return redirect(url_for("resume.index"))
+
+
 @bp.route("/<int:resume_id>/delete", methods=["POST"])
 @login_required
 def delete(resume_id: int):
+    """Delete a resume + its facts; remove its private file if not shared."""
     resume = Resume.query.filter_by(id=resume_id, user_id=current_user.id).first_or_404()
-    path = os.path.join(current_app.config["UPLOAD_FOLDER"], resume.stored_filename)
-    try:
-        if os.path.exists(path):
-            os.remove(path)
-    except OSError:
-        pass
+    stored = resume.stored_filename or ""
+    upload_root = os.path.abspath(current_app.config["UPLOAD_FOLDER"])
+    path = os.path.abspath(os.path.join(upload_root, stored)) if stored else ""
+    name = resume.filename
+
+    # Is this stored file referenced by any OTHER resume record? Don't delete shared files.
+    shared = bool(stored) and Resume.query.filter(
+        Resume.stored_filename == stored, Resume.id != resume.id
+    ).count() > 0
+
+    # ResumeFact rows removed via cascade; only this record is deleted.
     db.session.delete(resume)
     db.session.commit()
-    flash("Resume deleted.", "info")
+
+    if not shared and path and (path == upload_root or path.startswith(upload_root + os.sep)):
+        try:
+            if os.path.exists(path):
+                os.remove(path)
+        except OSError:
+            pass
+
+    if request.is_json or request.headers.get("X-Requested-With") == "XMLHttpRequest" or \
+       (request.accept_mimetypes.best or "") == "application/json":
+        return jsonify({"ok": True, "deleted": resume_id})
+    flash(f"Resume deleted.", "info")
     return redirect(url_for("resume.index"))
 
 

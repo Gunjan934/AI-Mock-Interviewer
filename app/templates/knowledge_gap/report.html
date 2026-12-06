@@ -1,0 +1,317 @@
+{% extends "base.html" %}
+{% import "components/macros.html" as ui %}
+{% block title %}{{ analysis.title or "Knowledge Gap Report" }} · Intervia{% endblock %}
+{% block crumb %}Knowledge Gap Detector / Report{% endblock %}
+{% block head %}<link href="{{ url_for('static', filename='css/pages/knowledge_gap.css') }}" rel="stylesheet">{% endblock %}
+{% block content %}
+
+<div class="page-header page-header--row kg-report-head">
+  <div>
+    <p class="eyebrow">Knowledge gap report</p>
+    <h1 class="page-title">{{ analysis.title or analysis.target_role or "Target role" }}</h1>
+    <p class="page-sub">
+      {{ analysis.requirement_count }} requirement{{ "s" if analysis.requirement_count != 1 else "" }} analysed
+      from {{ documents|length }} document{{ "s" if documents|length != 1 else "" }}
+      {% if analysis.created_at %} · {{ analysis.created_at.strftime("%b %d, %Y") }}{% endif %}
+    </p>
+  </div>
+  <div class="page-actions mt-0">
+    <a class="btn btn-ghost" href="{{ url_for('knowledge_gap.index') }}">New analysis</a>
+    <a class="btn btn-secondary" href="{{ url_for('knowledge_gap.history') }}">History</a>
+  </div>
+</div>
+
+{% if analysis.status != 'COMPLETED' %}
+<section class="panel panel-pad kg-failed" role="alert">
+  <h2 class="section-title">This analysis did not complete</h2>
+  <p>{{ analysis.error_message or "The analysis failed before producing a report." }}</p>
+  <p class="form-text">Your documents are kept with this analysis. Fix the issue and re-run it, or start a new analysis.</p>
+  <a class="btn btn-primary" href="{{ url_for('knowledge_gap.index') }}">Start a new analysis</a>
+</section>
+{% else %}
+
+{# ---------------------------------------------------------------- A. Readiness #}
+<section class="kg-section panel panel-pad" id="readiness" aria-labelledby="readiness-title">
+  <div class="kg-readiness">
+    <span class="ring" style="--p: {{ analysis.readiness_score or 0 }}">
+      <span class="ring-inner"><strong>{{ (analysis.readiness_score or 0)|round(0)|int }}%</strong><span>Preparation estimate</span></span>
+    </span>
+    <div class="kg-readiness-body">
+      <h2 class="section-title" id="readiness-title">Overall job readiness</h2>
+      <p class="kg-summary">{{ analysis.summary }}</p>
+      <div class="kg-counts" aria-label="Skill evidence counts">
+        <span class="kg-count kg-count--strong"><strong>{{ analysis.strong_count }}</strong> strong evidence</span>
+        <span class="kg-count kg-count--partial"><strong>{{ analysis.partial_count }}</strong> partial</span>
+        <span class="kg-count kg-count--verify"><strong>{{ analysis.needs_verification_count }}</strong> needs verification</span>
+        <span class="kg-count kg-count--missing"><strong>{{ analysis.not_demonstrated_count }}</strong> not demonstrated</span>
+      </div>
+      <p class="form-text kg-disclaimer">This score is an estimate based on the uploaded documents and the selected job description. It is not a scientifically validated probability of getting hired.</p>
+      {% if priority_areas %}
+      <div class="kg-priority-areas">
+        <h3 class="kg-subtitle">Priority learning areas</h3>
+        <div class="kg-chips">
+          {% for s in priority_areas %}<a class="pill kg-chip-link" href="#skill-{{ s.id }}">{{ s.skill }}</a>{% endfor %}
+        </div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+{# -------------------------------------------------------------- B. Skill coverage #}
+<section class="kg-section" id="skills" aria-labelledby="skills-title">
+  <div class="section-header kg-section-head">
+    <h2 class="kg-section-title" id="skills-title">Skill coverage</h2>
+    <span class="form-text">{{ skills|length }} requirement{{ "s" if skills|length != 1 else "" }}</span>
+  </div>
+  {% for category, items in skill_groups.items() %}
+  <div class="panel kg-category">
+    <h3 class="kg-category-title">{{ category }} <span class="pill grey">{{ items|length }}</span></h3>
+    <div class="table-wrap">
+      <table class="table kg-skill-table">
+        <thead>
+          <tr><th scope="col">Required skill</th><th scope="col">Evidence found</th><th scope="col">Status</th></tr>
+        </thead>
+        <tbody>
+          {% for s in items %}
+          <tr id="skill-{{ s.id }}">
+            <td class="kg-skill-name">
+              <strong>{{ s.skill }}</strong>
+              {% if s.importance == 'preferred' %}<span class="pill grey">preferred</span>{% endif %}
+            </td>
+            <td class="kg-evidence-cell">{{ s.evidence_summary|truncate(240, true, "…") }}</td>
+            <td><span class="kg-status kg-status--{{ s.status }}">{{ status_labels.get(s.status, s.status) }}</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endfor %}
+</section>
+
+{# ------------------------------------------------------------- C. Knowledge gaps #}
+<section class="kg-section" id="gaps" aria-labelledby="gaps-title">
+  <div class="section-header kg-section-head">
+    <h2 class="kg-section-title" id="gaps-title">Identified knowledge gaps</h2>
+    <span class="form-text">A missing mention does not mean you lack the skill - it means it is not demonstrated in these documents.</span>
+  </div>
+  {% set gap_skills = skills|selectattr('status', 'ne', 'strong')|list %}
+  {% if gap_skills %}
+    {% for s in gap_skills %}
+    <article class="panel panel-pad kg-gap">
+      <header class="kg-gap-head">
+        <h3 class="kg-gap-title">{{ s.skill }}</h3>
+        <span class="kg-status kg-status--{{ s.status }}">{{ status_labels.get(s.status, s.status) }}</span>
+        <span class="pill grey">{{ s.category }}</span>
+        {% if s.importance == 'required' %}<span class="pill">required</span>{% endif %}
+      </header>
+      <div class="kg-gap-grid">
+        <div class="kg-gap-block">
+          <h4>What the job requires</h4>
+          <p>{{ s.why_it_matters }}</p>
+        </div>
+        <div class="kg-gap-block">
+          <h4>Evidence found</h4>
+          <p>{{ s.evidence_summary }}</p>
+        </div>
+        <div class="kg-gap-block">
+          <h4>Identified gap</h4>
+          <p>{{ s.gap_reason }}</p>
+        </div>
+        <div class="kg-gap-block">
+          <h4>Recommended preparation</h4>
+          <p>{{ s.learn_recommendation }}</p>
+        </div>
+      </div>
+    </article>
+    {% endfor %}
+  {% else %}
+    <div class="empty">
+      <div class="empty-mark" aria-hidden="true">{{ ui.icon('check', 'ico') }}</div>
+      <h4>No major knowledge gaps identified</h4>
+      <p>Every extracted requirement has strong supporting evidence in your documents. Keep practising with the generated questions below.</p>
+    </div>
+  {% endif %}
+</section>
+
+{# ------------------------------------------------------------------ D. Roadmap #}
+<section class="kg-section" id="roadmap" aria-labelledby="roadmap-title">
+  <div class="section-header kg-section-head">
+    <h2 class="kg-section-title" id="roadmap-title">Personalized learning roadmap</h2>
+    <span class="form-text">{{ completed_topics }} of {{ total_topics }} topic{{ "s" if total_topics != 1 else "" }} completed</span>
+  </div>
+  {% if topics %}
+    {% for priority in ['high', 'medium', 'low'] %}
+      {% set items = topics_by_priority.get(priority) or [] %}
+      {% if items %}
+      <h3 class="kg-priority-head"><span class="kg-priority-dot kg-priority-dot--{{ priority }}" aria-hidden="true"></span>{{ priority|title }} priority</h3>
+      <div class="kg-topic-list">
+        {% for t in items %}
+        <article class="panel panel-pad kg-topic kg-topic--{{ priority }}{% if t.completed %} kg-topic--done{% endif %}">
+          <header class="kg-topic-head">
+            <div>
+              <h4 class="kg-topic-title">{{ t.topic }}</h4>
+              <span class="pill grey">{{ priority }} priority</span>
+            </div>
+            <form method="post" action="{{ url_for('knowledge_gap.toggle_topic_route', topic_id=t.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn btn-sm {{ 'btn-secondary' if t.completed else 'btn-outline' }}" type="submit">
+                {{ 'Completed ✓' if t.completed else 'Mark complete' }}
+              </button>
+            </form>
+          </header>
+          <p class="kg-topic-why">{{ t.why_it_matters }}</p>
+          {% if t.concepts %}
+          <div class="kg-chips">
+            {% for c in t.concepts %}<span class="pill grey">{{ c }}</span>{% endfor %}
+          </div>
+          {% endif %}
+          <dl class="kg-topic-details">
+            {% if t.exercise %}<div><dt>Practical exercise</dt><dd>{{ t.exercise }}</dd></div>{% endif %}
+            {% if t.expected_outcome %}<div><dt>Expected outcome</dt><dd>{{ t.expected_outcome }}</dd></div>{% endif %}
+          </dl>
+          {% if t.related_questions %}
+          <details class="kg-mini-details">
+            <summary>Related interview questions ({{ t.related_questions|length }})</summary>
+            <ul class="kg-question-list">
+              {% for q in t.related_questions %}<li>{{ q }}</li>{% endfor %}
+            </ul>
+          </details>
+          {% endif %}
+        </article>
+        {% endfor %}
+      </div>
+      {% endif %}
+    {% endfor %}
+  {% else %}
+    <div class="empty">
+      <h4>No roadmap topics</h4>
+      <p>Your preparation estimate is high for every requirement. Review the questions below to stay sharp.</p>
+    </div>
+  {% endif %}
+</section>
+
+{# ------------------------------------------------------- E. Interview questions #}
+<section class="kg-section panel panel-pad" id="questions" aria-labelledby="questions-title">
+  <div class="section-header">
+    <h2 class="kg-section-title" id="questions-title">Interview questions for your gaps</h2>
+    <form method="post" action="{{ url_for('knowledge_gap.practice', analysis_id=analysis.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-primary" type="submit">Practice these weak areas</button>
+    </form>
+  </div>
+  {% if questions %}
+    <div class="kg-question-cards">
+      {% for q in questions %}
+      <article class="kg-question">
+        <p class="kg-question-text">{{ q.question }}</p>
+        <div class="kg-question-meta">
+          <span class="pill">{{ q.skill }}</span>
+          <span class="pill grey">{{ q.difficulty }}</span>
+          {% if q.rationale %}<span class="form-text">{{ q.rationale }}</span>{% endif %}
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="form-text">No targeted questions were generated for this analysis.</p>
+  {% endif %}
+</section>
+
+{# ------------------------------------------------------------ F. Evidence/sources #}
+<section class="kg-section" id="evidence" aria-labelledby="evidence-title">
+  <div class="section-header kg-section-head">
+    <h2 class="kg-section-title" id="evidence-title">Evidence and sources</h2>
+    <span class="form-text">Every status above is backed by retrieved passages - inspect them here.</span>
+  </div>
+
+  <div class="panel panel-pad kg-documents">
+    <h3 class="kg-subtitle">Documents in this analysis</h3>
+    <ul class="kg-doclist">
+      {% for d in documents %}
+      <li>
+        <span class="kg-doc-name">{{ d.original_filename }}</span>
+        <span class="pill grey">{{ d.document_type|replace('_', ' ') }}</span>
+        <span class="form-text">{{ d.total_pages }} page/section{{ "s" if d.total_pages != 1 else "" }}</span>
+        {% if d.filename %}
+          <a class="btn btn-ghost btn-sm" href="{{ url_for('knowledge_gap.document_file', document_id=d.id) }}" target="_blank" rel="noopener">Open original</a>
+        {% endif %}
+        {% if d.total_pages %}
+          <a class="btn btn-ghost btn-sm" href="{{ url_for('knowledge_gap.document_page', document_id=d.id, page_number=1) }}">View extracted pages</a>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+
+  {% for s in skills %}
+    {% set evs = evidence.get(s.id) or [] %}
+    {% if evs %}
+    <details class="panel kg-evidence">
+      <summary>
+        <span class="kg-evidence-summary-title">{{ s.skill }}</span>
+        <span class="kg-status kg-status--{{ s.status }}">{{ status_labels.get(s.status, s.status) }}</span>
+        <span class="form-text">{{ evs|length }} source{{ "s" if evs|length != 1 else "" }}</span>
+      </summary>
+      <div class="kg-evidence-body">
+        {% for e in evs %}
+        <article class="kg-evidence-item">
+          <div class="kg-evidence-meta">
+            <strong>{{ e.document_name }}</strong>
+            {% if e.page_number %}<span class="pill grey">Page {{ e.page_number }}</span>{% endif %}
+            {% if e.section %}<span class="pill grey">{{ e.section }}</span>{% endif %}
+            <span class="pill">{{ "%.0f"|format((e.similarity or 0) * 100) }}% similarity</span>
+            <span class="pill grey">{{ e.match_type }}</span>
+          </div>
+          <blockquote class="kg-evidence-quote">{{ e.excerpt }}</blockquote>
+          {% if e.document_id %}
+          <div class="kg-evidence-links">
+            <a class="btn btn-ghost btn-sm" href="{{ url_for('knowledge_gap.document_page', document_id=e.document_id, page_number=e.page_number or 1) }}">View extracted page</a>
+            {% if e.document_type in ['resume', 'supporting'] %}
+            <a class="btn btn-ghost btn-sm" href="{{ url_for('knowledge_gap.document_file', document_id=e.document_id) }}" target="_blank" rel="noopener">
+              Open original{{ "#page=%s"|format(e.page_number) if e.page_number else "" }}
+            </a>
+            {% endif %}
+          </div>
+          {% endif %}
+        </article>
+        {% endfor %}
+      </div>
+    </details>
+    {% endif %}
+  {% endfor %}
+</section>
+
+{# ------------------------------------------------------------------ Re-run/delete #}
+<section class="kg-section kg-manage">
+  <details class="panel panel-pad kg-rerun">
+    <summary>Re-run this analysis with an updated resume or job description</summary>
+    <form method="post" action="{{ url_for('knowledge_gap.rerun', analysis_id=analysis.id) }}" enctype="multipart/form-data" class="kg-rerun-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="kg-field">
+        <label class="form-label" for="kgRerunResume">New resume <span class="form-text">optional · PDF or DOCX</span></label>
+        <input class="form-control" type="file" id="kgRerunResume" name="resume" accept=".pdf,.docx">
+      </div>
+      <div class="kg-field">
+        <label class="form-label" for="kgRerunJd">Updated job description <span class="form-text">optional</span></label>
+        <textarea class="form-control" id="kgRerunJd" name="job_description" rows="5" placeholder="Leave empty to reuse the current job description"></textarea>
+      </div>
+      <div class="kg-field">
+        <label class="form-label" for="kgRerunSupporting">Additional supporting documents <span class="form-text">optional</span></label>
+        <input class="form-control" type="file" id="kgRerunSupporting" name="supporting_documents" accept=".pdf,.docx,.txt,.md,.markdown" multiple>
+      </div>
+      <button class="btn btn-primary" type="submit">Re-run analysis</button>
+      <span class="form-text">A new report is created; this one stays in history for comparison.</span>
+    </form>
+  </details>
+  <form method="post" action="{{ url_for('knowledge_gap.delete', analysis_id=analysis.id) }}"
+        onsubmit="return confirm('Delete this analysis, its report and its uploaded files?');">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-outline-danger" type="submit">Delete this analysis</button>
+  </form>
+</section>
+
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/knowledge_gap.js') }}"></script>{% endblock %}

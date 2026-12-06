@@ -22,6 +22,9 @@ class InterviewSession(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
     job_description_id = db.Column(db.Integer, db.ForeignKey("job_descriptions.id"), nullable=True)
     role = db.Column(db.String(128), nullable=False)
+    # Optional user-facing display title (rename). NEVER overwrites `role`.
+    # Falls back to `role` when empty. No schema impact on answers/evaluations.
+    title = db.Column(db.String(255), nullable=True)
     category = db.Column(db.String(32), nullable=False)  # technical|behavioral|hr|mixed
     difficulty = db.Column(db.String(32), default="standard")
     num_questions = db.Column(db.Integer, default=5)
@@ -41,6 +44,14 @@ class InterviewSession(db.Model):
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     started_at = db.Column(db.DateTime, nullable=True)
     completed_at = db.Column(db.DateTime, nullable=True)
+    # --- Interview integrity / device-check state (additive; optional) -------
+    # Records that the candidate passed the pre-interview camera + consent
+    # gate server-side. The server cannot inspect a browser MediaStream; it
+    # validates explicit confirmation + consent + state, not the device itself.
+    camera_verified_at = db.Column(db.DateTime, nullable=True)
+    consent_accepted_at = db.Column(db.DateTime, nullable=True)
+    mic_ready = db.Column(db.Boolean, default=False, nullable=True)
+    screen_sharing = db.Column(db.Boolean, default=False, nullable=True)
 
     user = db.relationship("User", back_populates="sessions")
     # The job_description_id column has always existed as a foreign key, but

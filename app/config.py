@@ -156,5 +156,18 @@ class Config:
     RAG_COLLECTION_NAME = os.environ.get("RAG_COLLECTION_NAME", "interview_knowledge")
     RAG_JOB_COLLECTION_NAME = os.environ.get("RAG_JOB_COLLECTION_NAME", "job_descriptions")
     RAG_DISTANCE_METRIC = os.environ.get("RAG_DISTANCE_METRIC", "cosine")
-    RAG_UPLOAD_FOLDER = os.environ.get("RAG_UPLOAD_FOLDER", os.path.join(BASE_DIR, "uploads", "knowledge"))
+
+    # --- Interview Knowledge Gap Detector ----------------------------------
+    # RAG-powered resume-vs-job-description gap analysis. It reuses the RAG
+    # embedding model / vector store above but keeps its own collection and
+    # private upload folder. It is not gated by RAG_ENABLED (that flag belonged
+    # to the removed generic knowledge base).
+    KNOWLEDGE_GAP_UPLOAD_FOLDER = os.environ.get(
+        "KNOWLEDGE_GAP_UPLOAD_FOLDER", os.path.join(BASE_DIR, "uploads", "knowledge_gap")
+    )
+    KNOWLEDGE_GAP_COLLECTION_NAME = os.environ.get("KNOWLEDGE_GAP_COLLECTION_NAME", "interview_knowledge_gap")
+    KNOWLEDGE_GAP_TOP_K = _env_int("KNOWLEDGE_GAP_TOP_K", 6)
+    KNOWLEDGE_GAP_EVIDENCE_THRESHOLD = _env_float("KNOWLEDGE_GAP_EVIDENCE_THRESHOLD", 0.15)
+    KNOWLEDGE_GAP_MAX_REQUIREMENTS = _env_int("KNOWLEDGE_GAP_MAX_REQUIREMENTS", 30)
+    KNOWLEDGE_GAP_MAX_SUPPORTING_FILES = _env_int("KNOWLEDGE_GAP_MAX_SUPPORTING_FILES", 5)
 

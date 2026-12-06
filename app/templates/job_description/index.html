@@ -11,32 +11,54 @@
   <header class="page-header jd-page-header">
     <div>
       <h1 class="page-title">Job Management</h1>
-      <p class="page-sub">Manage your job descriptions, review extracted requirements, and compare roles against your profile. Select a job to open its details.</p>
+      <p class="page-sub">Manage saved job descriptions and discover relevant job opportunities.</p>
     </div>
   </header>
 
-  {# ---------- Existing create functionality (unchanged endpoints/CSRF) ---------- #}
+  {# ============================================================================
+     Add a job description. Existing save workflow (POST /jd/, CSRF, min-50
+     validation, requirement extraction, match refresh, semantic indexing all
+     still apply). No part of this form auto-saves AI output.
+     ========================================================================== #}
   <section class="panel panel-pad jd-add-panel" aria-labelledby="jd-add-title">
     <h2 class="section-title" id="jd-add-title">Add a job description</h2>
-    <form method="post" class="jd-add-form">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <div class="jd-form-row">
-        <div class="mb-3 jd-form-title">
-          <label class="form-label" for="title">Job title</label>
-          <input class="form-control" id="title" name="title" placeholder="e.g. Backend Python Developer">
-        </div>
+    <form method="post" class="jd-add-form" id="jdAddForm">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" id="jdCsrfToken">
+
+      <div class="mb-3 jd-form-title">
+        <label class="form-label" for="title">Job title</label>
+        <input class="form-control" id="title" name="title" placeholder="e.g. Backend Python Developer">
       </div>
+
       <div class="mb-3">
         <label class="form-label" for="jd">Job description <span class="form-text">(minimum 50 characters)</span></label>
-        <textarea class="form-control" id="jd" rows="5" name="raw_text" placeholder="Paste the role responsibilities, required skills, and qualifications…" required></textarea>
+        <textarea class="form-control" id="jd" rows="6" name="raw_text"
+                  placeholder="Paste the role responsibilities, required skills, and qualifications…" required></textarea>
       </div>
-      <div class="page-actions form-actions jd-form-actions">
-        <button class="btn btn-primary" type="submit">Save and analyze</button>
+
+      {# ---- AI Job Description Generator (does NOT auto-save) ---- #}
+      <div class="jd-ai" id="jdAiSection">
+        <div class="mb-3">
+          <label class="form-label" for="aiPrompt">AI Description Prompt</label>
+          <textarea class="form-control" id="aiPrompt" rows="2"
+                    placeholder="Example: Create a detailed job description for an AI/ML Engineer with Python, TensorFlow, Machine Learning, Deep Learning, NLP, and 2+ years of experience."></textarea>
+        </div>
+
+        <div class="jd-form-actions page-actions form-actions">
+          <button class="btn btn-primary" type="submit" id="jdSaveBtn" title="Save Description" aria-label="Save and analyze">Save and analyze</button>
+          <button class="btn btn-secondary" type="button" id="jdGenerateBtn" aria-label="Generate job description with AI"
+                  data-generate-url="{{ url_for('jd.generate') }}">
+            <span class="jd-spinner" id="jdSpinner" aria-hidden="true" hidden></span>
+            <span id="jdGenerateLabel">Generate with AI</span>
+          </button>
+        </div>
+
+        <div class="jd-ai-feedback" id="jdAiFeedback" role="status" aria-live="polite" hidden></div>
       </div>
     </form>
   </section>
 
-  {# ---------- Existing indexing functionality (unchanged endpoint/CSRF) ---------- #}
+  {# ---------- Existing semantic indexing (unchanged endpoint/CSRF) ---------- #}
   <form method="post" action="{{ url_for('jd.index_all') }}" class="panel panel-pad compact-panel jd-index-panel">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="page-actions mt-0">
@@ -45,180 +67,95 @@
     </div>
   </form>
 
-  {# ---------- Job listing ---------- #}
-  <section class="panel panel-pad jd-list-panel" aria-labelledby="jd-list-title">
+  {# ---------- Saved job descriptions ---------- #}
+  <section class="jd-list-panel" aria-labelledby="jd-list-title">
     <div class="section-header">
       <h2 class="section-title" id="jd-list-title">Saved job descriptions</h2>
-      {% if jds %}<span class="jd-count">{{ jds|length }} job{{ '' if jds|length == 1 else 's' }}</span>{% endif %}
+      {% if jobs_panel %}<span class="jd-count">{{ jobs_panel|length }} job{{ '' if jobs_panel|length == 1 else 's' }}</span>{% endif %}
     </div>
 
-    {% if jds %}
-    <div class="table-wrap">
-      <table class="jd-table" id="jdTable">
-        <thead>
-          <tr>
-            <th scope="col">Job Title</th>
-            <th scope="col">Location</th>
-            <th scope="col">Type</th>
-            <th scope="col">Saved</th>
-            <th scope="col">Requirements</th>
-            <th scope="col" class="jd-col-actions">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for j in jobs_panel %}
-          <tr class="jd-row" data-jd-id="{{ j.id }}" tabindex="0" role="button"
-              aria-label="Open job details for {{ j.title }}" aria-haspopup="dialog">
-            <td class="jd-cell-title" data-label="Job Title">
-              <button type="button" class="jd-title-btn" data-jd-open="{{ j.id }}">{{ j.title }}</button>
-            </td>
-            <td data-label="Location" class="jd-cell-muted">{{ j.location or '—' }}</td>
-            <td data-label="Type" class="jd-cell-muted">{{ j.employment_type or '—' }}</td>
-            <td data-label="Saved" class="jd-cell-muted">{{ j.created or '—' }}</td>
-            <td data-label="Requirements" class="jd-cell-muted">{{ j.requirements_count }}</td>
-            <td data-label="Actions" class="jd-col-actions">
-              <div class="jd-row-actions">
-                <a class="btn btn-sm btn-secondary" href="{{ j.edit_url }}">Edit</a>
-                <a class="btn btn-sm btn-outline-primary" href="{{ j.match_url }}">View match</a>
+    {% if jobs_panel %}
+    <div class="jd-jobs" id="jdJobs">
+      {% for j in jobs_panel %}
+      <article class="jd-job panel" data-jd-id="{{ j.id }}" id="job-{{ j.id }}">
+        <div class="jd-job-top">
+          <div class="jd-job-heading">
+            <h3 class="jd-job-title">{{ j.title }}</h3>
+            <div class="jd-job-meta">
+              <span class="jd-meta"><span class="jd-meta-label">Location</span> {{ j.location or '—' }}</span>
+              <span class="jd-meta"><span class="jd-meta-label">Type</span> {{ j.employment_type or '—' }}</span>
+              <span class="jd-meta"><span class="jd-meta-label">Saved</span> {{ j.created or '—' }}</span>
+              <span class="jd-meta"><span class="jd-meta-label">Requirements</span> {{ j.requirements_count }}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="jd-job-actions">
+          <details class="jd-details" name="jd-{{ j.id }}">
+            <summary class="jd-btn jd-btn-secondary jd-view-toggle" aria-label="View details for {{ j.title }}">
+              <span class="jd-view-show">View Details</span>
+              <span class="jd-view-hide">Hide Details</span>
+            </summary>
+
+            {# -------- inline, in-page job details (no overlay/modal) -------- #}
+            <div class="jd-inline">
+              <div class="jd-inline-section" {% if not j.description %}hidden{% endif %}>
+                <h4 class="jd-inline-title">Description</h4>
+                <div class="jd-inline-body jd-preline">{{ j.description }}</div>
               </div>
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+
+              <div class="jd-inline-section" {% if not j.requirements_all %}hidden{% endif %}>
+                <h4 class="jd-inline-title">Requirements</h4>
+                <ul class="jd-req-list">
+                  {% for r in j.requirements_all %}
+                  <li class="jd-req-item">
+                    <span class="jd-req-text">{{ r.text }}</span>
+                    <span class="jd-req-kind">{{ r.kind }}</span>
+                    {% if r.match_status %}<span class="jd-req-match pill">{{ r.match_status }}</span>{% endif %}
+                  </li>
+                  {% endfor %}
+                </ul>
+              </div>
+
+              <div class="jd-inline-section" {% if not j.skills %}hidden{% endif %}>
+                <h4 class="jd-inline-title">Skills</h4>
+                <div class="jd-skills">
+                  {% for s in j.skills %}<span class="jd-skill">#{{ s }}</span>{% endfor %}
+                </div>
+              </div>
+
+              <div class="jd-inline-section" {% if not j.benefits %}hidden{% endif %}>
+                <h4 class="jd-inline-title">Benefits</h4>
+                <ul class="jd-req-list">{% for b in j.benefits %}<li class="jd-req-item">{{ b }}</li>{% endfor %}</ul>
+              </div>
+
+              <div class="jd-inline-foot">
+                <a class="btn btn-sm btn-outline-primary" href="{{ j.match_url }}">View match analysis</a>
+              </div>
+            </div>
+          </details>
+
+          <a class="btn btn-sm btn-secondary" href="{{ j.edit_url }}">Edit</a>
+
+          {% if j.delete_url %}
+          <form method="post" action="{{ j.delete_url }}" class="jd-delete-form"
+                onsubmit="return confirm('Delete this job description permanently?');">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn btn-sm btn-outline-danger" type="submit">Delete</button>
+          </form>
+          {% endif %}
+        </div>
+      </article>
+      {% endfor %}
     </div>
     {% else %}
-    {{ ui.empty_state("🗂", "No job descriptions saved", "Paste a job description to analyze requirements and view a profile match summary.", none, none) }}
+    {{ ui.empty_state("🗂", "No job descriptions saved", "Add a job description (or generate one with AI) to analyze requirements and view a profile match summary.", none, none) }}
     {% endif %}
   </section>
 
 </div>
-
-{# ============================================================================
-   Job Details panel — large right-side drawer. Content is populated by
-   job_description.js from the read-only data below. Nothing here is invented;
-   sections are hidden by JS when the underlying field is empty.
-   ========================================================================== #}
-<div class="jd-overlay" id="jdOverlay" hidden></div>
-
-<aside class="jd-drawer" id="jdDrawer" role="dialog" aria-modal="true" aria-labelledby="jdDrawerTitle" hidden>
-  <div class="jd-drawer-header">
-    <span class="jd-kicker">Job details</span>
-    <div class="jd-header-actions">
-      <button type="button" class="jd-icon-btn" id="jdFullscreenBtn" aria-label="Expand panel" aria-pressed="false" title="Expand panel">
-        <svg class="jd-ico jd-ico-expand" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>
-        <svg class="jd-ico jd-ico-collapse" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="M14 10l7-7"/><path d="M3 21l7-7"/></svg>
-      </button>
-      <button type="button" class="jd-icon-btn" id="jdCloseBtn" aria-label="Close job details" title="Close">
-        <svg class="jd-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-      </button>
-    </div>
-  </div>
-  <div class="jd-divider" role="presentation"></div>
-
-  <div class="jd-drawer-body" id="jdDrawerBody">
-
-    <section class="jd-jobinfo">
-      <h2 class="jd-title" id="jdDrawerTitle"></h2>
-      <p class="jd-subline" id="jdSubline" hidden></p>
-      <div class="jd-jobmeta" id="jdJobMeta" hidden></div>
-      <div class="jd-actions">
-        <button type="button" class="jd-btn jd-btn-secondary" id="jdShareBtn" aria-label="Share this job">
-          <svg class="jd-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98"/><path d="m15.41 6.51-6.82 3.98"/></svg>
-          <span class="jd-share-label">Share</span>
-        </button>
-        <a class="jd-btn jd-btn-primary" id="jdEditBtn" href="#">
-          <svg class="jd-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-          Edit Post
-        </a>
-      </div>
-      <span class="visually-hidden" id="jdShareStatus" role="status" aria-live="polite"></span>
-    </section>
-
-    <nav class="jd-tabs" role="tablist" aria-label="Job details sections">
-      <button type="button" class="jd-tab is-active" role="tab" id="jdTab-overview" aria-selected="true" aria-controls="jdPanel-overview" data-tab="overview">Overview</button>
-      <button type="button" class="jd-tab" role="tab" id="jdTab-ai" aria-selected="false" aria-controls="jdPanel-ai" data-tab="ai" tabindex="-1">AI Insight</button>
-      <button type="button" class="jd-tab" role="tab" id="jdTab-candidates" aria-selected="false" aria-controls="jdPanel-candidates" data-tab="candidates" tabindex="-1">Candidates</button>
-      <button type="button" class="jd-tab" role="tab" id="jdTab-performance" aria-selected="false" aria-controls="jdPanel-performance" data-tab="performance" tabindex="-1">Performance</button>
-    </nav>
-
-    <div class="jd-tabpanels">
-
-      {# ---------------- Overview ---------------- #}
-      <section class="jd-tabpanel is-active" role="tabpanel" id="jdPanel-overview" aria-labelledby="jdTab-overview" data-tab="overview">
-
-        <section class="jd-section" id="jdDescriptionSection" hidden>
-          <h3 class="jd-section-title">Description</h3>
-          <div class="jd-description" id="jdDescription"></div>
-        </section>
-
-        <section class="jd-section" id="jdRequirementsSection" hidden>
-          <h3 class="jd-section-title">Requirements</h3>
-          <ul class="jd-bullets" id="jdRequirements"></ul>
-        </section>
-
-        <section class="jd-section" id="jdBenefitsSection" hidden>
-          <h3 class="jd-section-title">Benefits</h3>
-          <ul class="jd-bullets" id="jdBenefits"></ul>
-        </section>
-
-        <section class="jd-section" id="jdSkillsSection" hidden>
-          <h3 class="jd-section-title">Skills</h3>
-          <div class="jd-skills" id="jdSkills"></div>
-        </section>
-
-      </section>
-
-      {# ---------------- AI Insight (real stored match analysis only) ---------------- #}
-      <section class="jd-tabpanel" role="tabpanel" id="jdPanel-ai" aria-labelledby="jdTab-ai" data-tab="ai" hidden>
-        <section class="jd-section">
-          <h3 class="jd-section-title">AI Insight</h3>
-          <div id="jdAiInsight"></div>
-        </section>
-      </section>
-
-      {# ---------------- Candidates (no backend; honest empty state) ---------------- #}
-      <section class="jd-tabpanel" role="tabpanel" id="jdPanel-candidates" aria-labelledby="jdTab-candidates" data-tab="candidates" hidden>
-        <section class="jd-section">
-          <h3 class="jd-section-title">Candidates</h3>
-          <div class="jd-empty">
-            <p class="jd-empty-title">No candidate data</p>
-            <p class="jd-empty-text">Candidate statistics aren't available for this job in Intervia yet. Nothing is shown here rather than placeholder numbers.</p>
-          </div>
-        </section>
-      </section>
-
-      {# ---------------- Performance (no backend; honest empty state) ---------------- #}
-      <section class="jd-tabpanel" role="tabpanel" id="jdPanel-performance" aria-labelledby="jdTab-performance" data-tab="performance" hidden>
-        <section class="jd-section">
-          <h3 class="jd-section-title">Performance</h3>
-          <div class="jd-empty">
-            <p class="jd-empty-title">No performance metrics</p>
-            <p class="jd-empty-text">Performance tracking isn't available for this job in Intervia yet. Nothing is shown here rather than fabricated metrics.</p>
-          </div>
-        </section>
-      </section>
-
-    </div>
-  </div>
-
-  <div class="jd-divider" role="presentation"></div>
-  <div class="jd-drawer-footer">
-    <button type="button" class="jd-btn jd-btn-secondary jd-nav-btn" id="jdPrevBtn" aria-label="Previous job">
-      <svg class="jd-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m15 18-6-6 6-6"/></svg>
-      Previous
-    </button>
-    <button type="button" class="jd-btn jd-btn-secondary jd-nav-btn" id="jdNextBtn" aria-label="Next job">
-      Next
-      <svg class="jd-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9 18 6-6-6-6"/></svg>
-    </button>
-  </div>
-</aside>
-
-{# Read-only data for every saved job. Populated server-side from the database. #}
-<script type="application/json" id="jdJobsData">{{ jobs_panel|tojson }}</script>
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/job_description.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/jd_ai_generate.js') }}" defer></script>
 {% endblock %}
