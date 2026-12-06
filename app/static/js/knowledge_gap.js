@@ -44,6 +44,14 @@
       if (loading) loading.hidden = false;
       btn.disabled = true;
       btn.setAttribute("aria-busy", "true");
+      // Elapsed-time indicator: honest feedback while the request runs.
+      var elapsed = btn.querySelector(".kg-elapsed");
+      var started = Date.now();
+      if (elapsed) {
+        setInterval(function () {
+          elapsed.textContent = Math.round((Date.now() - started) / 1000) + "s";
+        }, 1000);
+      }
     });
   }
 })();

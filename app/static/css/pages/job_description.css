@@ -39,7 +39,7 @@
 .jd-ai .form-label { color: var(--jd-text); }
 .jd-spinner {
   width: 14px; height: 14px; border-radius: 50%;
-  border: 2px solid rgba(185, 120, 98, 0.25); border-right-color: var(--jd-primary);
+  border: 2px solid rgba(36, 75, 112, 0.22); border-right-color: var(--jd-primary);
   display: inline-block; vertical-align: -2px; margin-right: 0.4rem;
   animation: jd-spin 0.7s linear infinite;
 }
@@ -49,7 +49,7 @@
 .jd-ai-feedback[hidden] { display: none; }
 .jd-ai-feedback--info { background: var(--jd-muted-bg); border: 1px solid var(--jd-border); color: var(--jd-text-secondary); }
 .jd-ai-feedback--success { background: var(--color-success-soft); border: 1px solid #D7E0D5; color: var(--color-success); }
-.jd-ai-feedback--error { background: var(--color-danger-soft); border: 1px solid #E7DED4; color: var(--color-danger); }
+.jd-ai-feedback--error { background: var(--color-danger-soft); border: 1px solid #EAD3CB; color: var(--color-danger); }
 
 /* ---------- Index panel ---------- */
 .jd-index-panel { margin-bottom: var(--space-5); }
@@ -62,7 +62,7 @@
 .jd-job { padding: var(--space-4) var(--space-5); }
 .jd-job-top { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-3); flex-wrap: wrap; }
 .jd-job-heading { min-width: 0; }
-.jd-job-title { font-size: 1.15rem; font-weight: var(--weight-bold); color: var(--jd-text); margin: 0 0 0.5rem; }
+.jd-job-title { font-size: 1.15rem; font-weight: var(--weight-bold); color: var(--jd-text); margin: 0 0 0.5rem; overflow-wrap: anywhere; }
 .jd-job-meta { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); font-size: var(--text-sm); color: var(--jd-text-secondary); }
 .jd-meta { display: inline-flex; gap: 0.35rem; align-items: baseline; }
 .jd-meta-label { font-size: var(--text-xs); text-transform: uppercase; letter-spacing: var(--tracking-caps); color: var(--jd-text-secondary); font-weight: var(--weight-semibold); }
@@ -127,6 +127,10 @@
 @media (max-width: 520px) {
   .jd-page { padding: var(--space-3); }
   .jd-job-meta { gap: var(--space-2); }
+  .jd-job { padding: var(--space-3); }
+  .jd-inline { padding: var(--space-3); }
+  .jd-job-actions .btn, .jd-job-actions .jd-btn { flex: 1 1 100%; }
+  .jd-form-actions .btn { white-space: normal; }
 }
 
 

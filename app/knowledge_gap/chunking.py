@@ -9,11 +9,41 @@ intact; long sections are split with the existing
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 from app.knowledge_gap.extraction import ExtractedUnit
 from app.knowledge_gap.preprocessing import clean_document_text, split_sections
 from app.rag.text_splitter import build_splitter
+
+# Contact/header material is never useful evidence. It stays in the page
+# viewer (GapPage) but is not embedded, so it can never be retrieved as
+# "evidence found" for a skill.
+_CONTACT_RE = re.compile(
+    r"(@\S+\.\w{2,}|https?://\S+|www\.\S+|linkedin\.com\S*|github\.com\S*|\+?\d[\d\s\-().]{7,}\d)",
+    re.I,
+)
+_WORD_RE = re.compile(r"[A-Za-z0-9]+")
+_CONTACT_SECTIONS = {"contact", "contact information", "personal information"}
+
+
+def is_low_signal(text: str, section: str | None = None) -> bool:
+    """True for header/contact blocks and pure headings (not useful evidence)."""
+    body = (text or "").strip()
+    if not body:
+        return True
+    if (section or "").strip().lower() in _CONTACT_SECTIONS:
+        return True
+    words = _WORD_RE.findall(body)
+    if len(words) < 4:
+        return True  # a bare title / name
+    lines = [ln for ln in body.splitlines() if ln.strip()]
+    contact_lines = sum(1 for ln in lines if _CONTACT_RE.search(ln))
+    if lines and contact_lines and contact_lines / len(lines) >= 0.5 and len(words) < 60:
+        return True
+    if _CONTACT_RE.search(body) and len(words) < 12:
+        return True
+    return False
 
 
 @dataclass
@@ -47,7 +77,7 @@ def chunk_units(
             blocks = [(unit.section, cleaned)]
         for section, body in blocks:
             body = (body or "").strip()
-            if not body:
+            if not body or is_low_signal(body, section):
                 continue
             pieces = _split_section(splitter, body)
             for piece in pieces:

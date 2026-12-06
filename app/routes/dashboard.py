@@ -1,3 +1,5 @@
+from datetime import date
+
 from flask import Blueprint, render_template
 from flask_login import current_user, login_required
 from app.models.interview import (
@@ -9,6 +11,7 @@ from app.models.interview import (
     InterviewSession,
 )
 from app.models.job_description import JobDescription
+from app.models.knowledge_gap import GapAnalysis
 from app.models.profile import CandidateProfile
 from app.models.resume import Resume
 
@@ -40,6 +43,14 @@ def index():
         1 for s in sessions if s.status in (STATUS_CREATED, STATUS_ACTIVE, STATUS_PAUSED)
     )
     cancelled_count = sum(1 for s in sessions if s.status == STATUS_CANCELLED)
+    active_session = next(
+        (s for s in sessions if s.status in (STATUS_CREATED, STATUS_ACTIVE, STATUS_PAUSED)), None
+    )
+    latest_gap = (
+        GapAnalysis.query.filter_by(user_id=current_user.id)
+        .order_by(GapAnalysis.created_at.desc(), GapAnalysis.id.desc())
+        .first()
+    )
 
     return render_template(
         "dashboard/index.html", total=len(sessions), completed=len(completed),
@@ -47,5 +58,6 @@ def index():
         active_count=active_count, cancelled_count=cancelled_count,
         progress=progress, resume_ready=resume_ready, profile_pct=profile_pct,
         jd_ready=jd_ready, interview_ready=interview_ready, skill_count=skill_count,
-        skill_bar=skill_bar,
+        skill_bar=skill_bar, active_session=active_session, latest_gap=latest_gap,
+        today=date.today().strftime("%A, %d %B"),
     )

@@ -25,7 +25,7 @@
 
 /* ---- Progress bar (was interview-only) ---------------------------------- */
 .q-progress { height: 8px; background: var(--color-surface-alt); border-radius: 999px; overflow: hidden; margin: 0.85rem 0 1.25rem; border: 1px solid var(--color-border); }
-.q-progress i { display: block; height: 100%; background: var(--color-olive); border-radius: 999px; transition: width 0.3s ease; }
+.q-progress i { display: block; height: 100%; background: var(--color-primary); border-radius: 999px; transition: width 0.3s ease; }
 
 /* ---- Scorebar ------------------------------------------------------------ */
 .scorebar { margin: 0.6rem 0; }
@@ -71,7 +71,7 @@
 .steps { display: flex; gap: var(--space-2); margin: var(--space-4) 0; flex-wrap: wrap; }
 .step { flex: 1; min-width: 140px; font-size: var(--text-sm); padding: 0.65rem 0.8rem; border-radius: var(--radius-md); background: var(--color-surface-alt); border: 1px solid var(--color-border); color: var(--color-text-secondary); }
 .step.done { background: var(--color-success-soft); color: var(--color-success); font-weight: var(--weight-semibold); border-color: #D7E0D5; }
-.step.now { background: var(--color-primary-soft); color: var(--color-primary-dark); font-weight: var(--weight-semibold); border-color: #E7DED4; }
+.step.now { background: var(--color-primary-soft); color: var(--color-primary-dark); font-weight: var(--weight-semibold); border-color: var(--color-blue-border); }
 
 /* ---- Q&A details --------------------------------------------------------- */
 details.qa { border: 1px solid var(--color-border); border-radius: var(--radius-md); margin-bottom: 0.65rem; background: var(--color-surface); box-shadow: var(--shadow-sm); }
@@ -82,7 +82,7 @@ details.qa[open] summary::after { transform: rotate(180deg); }
 details.qa[open] summary { border-bottom: 1px solid var(--color-border); }
 details.qa .qa-body { padding: var(--space-4); }
 details.qa summary:focus-visible { outline: 3px solid var(--color-focus); outline-offset: -2px; }
-.ans-text { background: var(--color-surface-alt); border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 0.85rem 1rem; font-size: var(--text-sm); margin: 0.75rem 0; white-space: pre-wrap; color: var(--color-text); }
+.ans-text { background: var(--color-surface-alt); border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 0.85rem 1rem; font-size: var(--text-sm); margin: 0.75rem 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--color-text); }
 
 /* ---- Hero (restrained; no excessive gradient) --------------------------- */
 .hero { background: var(--color-primary-dark); color: #FFFEFC; border: 1px solid transparent; border-radius: var(--radius-lg); padding: var(--space-5); box-shadow: var(--shadow-sm); }
@@ -133,5 +133,17 @@ details.qa summary:focus-visible { outline: 3px solid var(--color-focus); outlin
 .report-list li { margin-bottom: var(--space-1); }
 /* grid children: don't add panel stacking margin inside grids */
 .two-col > .panel + .panel, .two-col > .panel, .dg-grid .dg-card, .dg-secondary .dg-card { margin-top: 0; }
+
+/* ---- Small screens ------------------------------------------------------- */
+@media (max-width: 520px) {
+  .empty { padding: var(--space-4); }
+  .hero { padding: var(--space-4); }
+  .upload-zone { padding: var(--space-4); }
+  .scorebar-top { flex-wrap: wrap; gap: 0.25rem; }
+  .ring { width: 112px; height: 112px; }
+  .ring-inner { width: 88px; height: 88px; }
+  .ring strong { font-size: 1.35rem; }
+  .ring span { font-size: 0.66rem; }
+}
 
 

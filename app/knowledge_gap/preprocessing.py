@@ -78,11 +78,54 @@ def normalize_skill(name: str) -> str:
     return known_canonical(raw) or raw
 
 
+_GENERIC_SKILL_WORDS = {
+    "programming", "development", "developer", "engineering", "engineer",
+    "experience", "skills", "skill", "basics", "basic", "fundamentals",
+    "concepts", "concept", "frameworks", "framework", "libraries", "library",
+    "language", "languages", "technologies", "technology", "tools", "tool",
+    "modeling", "modelling", "analysis", "systems", "system",
+}
+
+
+def _known_core(name: str) -> str | None:
+    """Find the known skill inside a compound requirement name.
+
+    ``Python Programming`` -> ``Python``; ``Machine Learning Basics`` ->
+    ``Machine Learning``. Used for alias expansion only, so a compound name
+    still matches the plain technology in a resume.
+    """
+    canonical = known_canonical(name)
+    if canonical:
+        return canonical
+    words = (name or "").split()
+    if not words:
+        return None
+    for end in range(len(words), 0, -1):
+        found = known_canonical(" ".join(words[:end]))
+        if found:
+            return found
+    filtered = [w for w in words if w.lower() not in _GENERIC_SKILL_WORDS]
+    if filtered and len(filtered) != len(words):
+        return _known_core(" ".join(filtered))
+    return None
+
+
 def aliases_for_skill(name: str) -> list[str]:
-    """Return search aliases for a skill (canonical + known aliases)."""
-    canonical = normalize_skill(name)
-    aliases = {canonical.lower(), (name or "").strip().lower()}
-    aliases.update(a.lower() for a in skill_aliases(canonical))
+    """Return search aliases for a skill (canonical + known aliases).
+
+    Compound names are expanded through their known core so ``Python
+    Programming`` also matches ``Python``, ``py`` and the rest of Python's
+    registry aliases.
+    """
+    display = (name or "").strip()
+    canonical = normalize_skill(display)
+    aliases = {canonical.lower(), display.lower()}
+    for target in (canonical, display):
+        aliases.update(a.lower() for a in skill_aliases(target))
+    core = _known_core(canonical) or _known_core(display)
+    if core:
+        aliases.add(core.lower())
+        aliases.update(a.lower() for a in skill_aliases(core))
     return sorted({a for a in aliases if a}, key=len, reverse=True)
 
 
@@ -178,12 +221,18 @@ def keyword_terms(text: str) -> list[str]:
 
 
 def contains_alias(text: str, aliases: list[str]) -> bool:
-    """Word-boundary alias search that keeps ``C`` != ``C++`` semantics."""
+    """Word-boundary alias search that keeps ``C`` != ``C++`` semantics.
+
+    Single-letter aliases (``C``, ``R``) are matched case-sensitively, exactly
+    like the shared skill registry, so the English article "a" or a stray "c"
+    never counts as the C language.
+    """
     haystack = text or ""
     for alias in aliases:
         if not alias:
             continue
         pattern = r"(?<![A-Za-z0-9_])" + re.escape(alias) + r"(?![A-Za-z0-9_])"
-        if re.search(pattern, haystack, flags=re.IGNORECASE):
+        flags = 0 if len(alias) == 1 else re.IGNORECASE
+        if re.search(pattern, haystack, flags=flags):
             return True
     return False

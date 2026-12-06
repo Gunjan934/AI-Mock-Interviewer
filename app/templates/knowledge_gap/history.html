@@ -32,20 +32,20 @@
       <tbody>
         {% for a in analyses %}
         <tr>
-          <td><strong>{{ a.title or a.target_role or "Untitled analysis" }}</strong></td>
-          <td>{{ a.created_at.strftime("%b %d, %Y") if a.created_at else "—" }}</td>
-          <td>{{ a.requirement_count }}</td>
-          <td>
+          <td data-label="Target role"><strong>{{ a.title or a.target_role or "Untitled analysis" }}</strong></td>
+          <td data-label="Date">{{ a.created_at.strftime("%b %d, %Y") if a.created_at else "—" }}</td>
+          <td data-label="Requirements">{{ a.requirement_count }}</td>
+          <td data-label="Preparation estimate">
             {% if a.status == 'COMPLETED' %}
               <span class="kg-score-mini">{{ a.readiness_score|round(0)|int }}%</span>
             {% else %}—{% endif %}
           </td>
-          <td>
+          <td data-label="Status">
             {% if a.status == 'COMPLETED' %}<span class="pill green">completed</span>
             {% elif a.status == 'FAILED' %}<span class="pill red">failed</span>
             {% else %}<span class="pill amber">{{ a.status|lower }}</span>{% endif %}
           </td>
-          <td class="table-actions">
+          <td class="table-actions" data-label="Actions">
             <a class="btn btn-sm btn-outline-primary" href="{{ url_for('knowledge_gap.report', analysis_id=a.id) }}">Open report</a>
             <form method="post" action="{{ url_for('knowledge_gap.delete', analysis_id=a.id) }}" class="inline-form"
                   onsubmit="return confirm('Delete this analysis and its uploaded files?');">

@@ -7,30 +7,66 @@
   var toggle = document.getElementById("menuToggle");
   var scrim = document.getElementById("scrim");
   var sidebar = document.getElementById("sidebar");
+  var narrowNav = window.matchMedia ? window.matchMedia("(max-width: 960px)") : null;
 
   function navOpen() { return document.body.classList.contains("nav-open"); }
+  function isNarrow() { return !narrowNav || narrowNav.matches; }
 
-  function setNav(open) {
+  function setNav(open, returnFocus) {
     document.body.classList.toggle("nav-open", open);
-    if (toggle) { toggle.setAttribute("aria-expanded", open ? "true" : "false"); }
-    if (toggle) { toggle.setAttribute("aria-label", open ? "Close navigation" : "Open navigation"); }
+    if (toggle) {
+      toggle.setAttribute("aria-expanded", open ? "true" : "false");
+      toggle.setAttribute("aria-label", open ? "Close navigation" : "Open navigation");
+      var label = toggle.querySelector(".menu-btn-label");
+      if (label) { label.textContent = open ? "Close" : "Menu"; }
+    }
+    if (open && sidebar && isNarrow()) {
+      var first = sidebar.querySelector(".brand, .nav-link, .sidebar-signout");
+      if (first) { first.focus(); }
+    } else if (!open && returnFocus && toggle) {
+      toggle.focus();
+    }
   }
 
   if (toggle) {
-    toggle.addEventListener("click", function () { setNav(!navOpen()); });
+    toggle.addEventListener("click", function () { setNav(!navOpen(), true); });
   }
   if (scrim) {
-    scrim.addEventListener("click", function () { setNav(false); });
+    scrim.addEventListener("click", function () { setNav(false, true); });
   }
   // Close on Escape, and close after choosing a nav link on small screens.
   document.addEventListener("keydown", function (event) {
-    if (event.key === "Escape" && navOpen()) { setNav(false); if (toggle) { toggle.focus(); } }
+    if (event.key === "Escape" && navOpen()) { setNav(false, true); }
+  });
+  // Keep keyboard focus inside the open off-canvas menu.
+  document.addEventListener("keydown", function (event) {
+    if (event.key !== "Tab" || !navOpen() || !sidebar || !isNarrow()) { return; }
+    var focusable = Array.prototype.filter.call(
+      sidebar.querySelectorAll('a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])'),
+      function (el) { return el.offsetParent !== null || el === document.activeElement; }
+    );
+    if (!focusable.length) { return; }
+    var firstEl = focusable[0];
+    var lastEl = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === firstEl) {
+      event.preventDefault(); lastEl.focus();
+    } else if (!event.shiftKey && document.activeElement === lastEl) {
+      event.preventDefault(); firstEl.focus();
+    }
   });
   if (sidebar) {
     sidebar.addEventListener("click", function (event) {
       var link = event.target.closest ? event.target.closest(".nav-link") : null;
       if (link && navOpen()) { setNav(false); }
     });
+  }
+  // Leaving the narrow layout closes the drawer so desktop navigation is normal.
+  function handleNavBreakpoint(event) {
+    if (!event.matches && navOpen()) { setNav(false); }
+  }
+  if (narrowNav) {
+    if (narrowNav.addEventListener) { narrowNav.addEventListener("change", handleNavBreakpoint); }
+    else if (narrowNav.addListener) { narrowNav.addListener(handleNavBreakpoint); }
   }
 
   /* ---------------- Flash toasts: auto-dismiss --------------------------- */

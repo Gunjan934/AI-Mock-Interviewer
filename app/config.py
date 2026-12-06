@@ -170,4 +170,10 @@ class Config:
     KNOWLEDGE_GAP_EVIDENCE_THRESHOLD = _env_float("KNOWLEDGE_GAP_EVIDENCE_THRESHOLD", 0.15)
     KNOWLEDGE_GAP_MAX_REQUIREMENTS = _env_int("KNOWLEDGE_GAP_MAX_REQUIREMENTS", 30)
     KNOWLEDGE_GAP_MAX_SUPPORTING_FILES = _env_int("KNOWLEDGE_GAP_MAX_SUPPORTING_FILES", 5)
+    # AI refinement is best-effort and time-bounded: the deterministic pipeline
+    # always produces a complete report, and a slow provider can never block it.
+    KNOWLEDGE_GAP_AI_REFINEMENT = str(os.environ.get("KNOWLEDGE_GAP_AI_REFINEMENT", "1")).strip().lower() in {
+        "1", "true", "yes", "on"}
+    KNOWLEDGE_GAP_AI_BUDGET_SECONDS = _env_float("KNOWLEDGE_GAP_AI_BUDGET_SECONDS", 45)
+    KNOWLEDGE_GAP_AI_CALL_TIMEOUT = _env_float("KNOWLEDGE_GAP_AI_CALL_TIMEOUT", 15)
 

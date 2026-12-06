@@ -6,182 +6,247 @@
 {% block content %}
 {% set name = (profile.full_name if profile and profile.full_name else current_user.email.split('@')[0]) %}
 
-<section class="dg-welcome">
-  <div class="dg-welcome-main">
-    <p class="dg-welcome-eyebrow">Interview preparation</p>
-    <h1 class="dg-welcome-title">Welcome back, {{ name }}</h1>
-    <p class="dg-welcome-text">Your interview preparation journey continues. Track your progress and get ready for your next opportunity.</p>
-    <p class="dg-welcome-meta">{{ active_count }} active interview{{ "s" if active_count != 1 else "" }} in progress.</p>
-  </div>
-  <div class="dg-welcome-actions">
-    <a class="btn btn-primary btn-lg dg-btn-lg" href="{{ url_for('interview.setup') }}">Start Mock Interview</a>
-    <a class="btn btn-secondary" href="{{ url_for('interview.history') }}">View Interview History</a>
-  </div>
-</section>
+<div class="dash">
 
-<div class="dg-stats" aria-label="Interview statistics">
-  <div class="dg-stat">
-    <div class="dg-stat-head">
-      <span class="dg-stat-label">Average Score</span>
-      <span class="dg-stat-icon dg-icon-score" aria-hidden="true">{{ ui.icon('target', 'ico') }}</span>
+  {# ============================ A. Header ============================ #}
+  <header class="dash-head">
+    <div class="dash-head-text">
+      <p class="dash-date">{{ today }}</p>
+      <h1 class="dash-title">Welcome back, {{ name }}</h1>
+      <p class="dash-sub">A little practice now makes the real interview feel familiar. Start a session or keep building your preparation.</p>
     </div>
-    <div class="dg-stat-value">{% if avg is not none %}{{ avg }}<small> / 5</small>{% else %}—{% endif %}</div>
-    <div class="dg-stat-desc">Across completed sessions</div>
-  </div>
-  <div class="dg-stat">
-    <div class="dg-stat-head">
-      <span class="dg-stat-label">Completed Interviews</span>
-      <span class="dg-stat-icon dg-icon-clipboard" aria-hidden="true">{{ ui.icon('clipboard', 'ico') }}</span>
+    <div class="dash-head-actions">
+      <a class="btn btn-primary" href="{{ url_for('interview.setup') }}">{{ ui.icon('plus', 'ico') }} Start New Interview</a>
     </div>
-    <div class="dg-stat-value">{{ completed }}</div>
-    <div class="dg-stat-desc">Of {{ total }} total sessions</div>
-  </div>
-  <div class="dg-stat">
-    <div class="dg-stat-head">
-      <span class="dg-stat-label">Profile Completion</span>
-      <span class="dg-stat-icon dg-icon-user" aria-hidden="true">{{ ui.icon('user', 'ico') }}</span>
-    </div>
-    <div class="dg-stat-value">{{ profile.completion_percent() if profile else "—" }}<small>%</small></div>
-    <div class="dg-stat-desc">{% if profile and profile.completion_percent() == 100 %}Complete{% else %}In progress{% endif %}</div>
-  </div>
-  <div class="dg-stat">
-    <div class="dg-stat-head">
-      <span class="dg-stat-label">Saved Job Descriptions</span>
-      <span class="dg-stat-icon dg-icon-briefcase" aria-hidden="true">{{ ui.icon('briefcase', 'ico') }}</span>
-    </div>
-    <div class="dg-stat-value">{{ jd_count }}</div>
-    <div class="dg-stat-desc">Available for matching</div>
-  </div>
-</div>
+  </header>
 
-<div class="dg-grid">
-  <section class="dg-card dg-card--main">
-    <div class="section-header">
-      <h2 class="dg-section-title">Recent Interviews</h2>
-      <a class="dg-view-all" href="{{ url_for('interview.history') }}">View all history</a>
+  {# ======================= B. Main interview ========================= #}
+  <section class="dash-hero" aria-labelledby="dash-hero-title">
+    <div class="dash-hero-copy">
+      <span class="dash-hero-pill">AI mock interviewer</span>
+      <h2 class="dash-hero-title" id="dash-hero-title">Ready for your next interview?</h2>
+      <p class="dash-hero-text">Practice role-specific questions, answer by voice or text, and review structured feedback after every response.</p>
+      <div class="dash-hero-actions">
+        <a class="btn btn-primary btn-lg" href="{{ url_for('interview.setup') }}">Start Interview</a>
+      </div>
+      {% if active_session %}
+      <a class="dash-hero-resume" href="{{ url_for('interview.room', session_id=active_session.id) }}">
+        <span class="dash-hero-resume-dot" aria-hidden="true"></span>
+        You have an interview in progress · Resume
+      </a>
+      {% endif %}
+      <ul class="dash-hero-facts">
+        <li>{{ ui.icon('interview', 'ico') }} Resume-based &amp; general practice</li>
+        <li>{{ ui.icon('questions', 'ico') }} One question at a time</li>
+        <li>{{ ui.icon('clipboard', 'ico') }} Structured feedback</li>
+      </ul>
     </div>
-    {% if recent %}
-    <div class="dg-list">
-      {% for s in recent %}
-      <div class="dg-list-row">
-        <span class="dg-role-avatar" aria-hidden="true">{{ s.role[0] }}</span>
-        <div class="dg-list-body">
-          <strong class="dg-list-role">{{ s.role }}</strong>
-          <span class="dg-list-meta-line">
-            <span class="pill grey">{{ s.category }}</span>
-            {% if s.ai_mode %}
-            <span class="pill">{% if s.ai_interview_type == "resume" %}Resume-based{% elif s.ai_interview_type == "general" %}General AI{% else %}AI interview{% endif %}</span>
-            {% endif %}
-          </span>
-          <span class="dg-list-meta">{{ s.created_at.date() }} · {{ s.turns|length }} questions · {{ s.status }}</span>
+
+    <div class="dash-hero-visual" aria-hidden="true">
+      <span class="dash-hero-shape dash-hero-shape--lav"></span>
+      <span class="dash-hero-shape dash-hero-shape--teal"></span>
+      <div class="dash-mock">
+        <div class="dash-mock-bar">
+          <span></span><span></span><span></span>
+          <em>Mock interview</em>
         </div>
-        <div class="dg-list-actions">
-          <span class="dg-list-score">{{ s.overall_score if s.overall_score is not none else "—" }}</span>
-          {% if s.status in ("completed", "cancelled") %}
-          <a class="btn btn-sm btn-outline-primary dg-link" href="{{ url_for('interview.report', session_id=s.id) }}">View Report</a>
-          {% endif %}
+        <div class="dash-mock-body">
+          <span class="dash-mock-tag">Live practice</span>
+          <div class="dash-mock-q"><i style="width:94%"></i><i style="width:72%"></i></div>
+          <div class="dash-mock-answer">
+            <i style="width:100%"></i><i style="width:86%"></i><i style="width:58%"></i>
+          </div>
+          <div class="dash-mock-foot">
+            <span class="dash-mock-btn">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0"></path><line x1="12" y1="18" x2="12" y2="21"></line><line x1="8" y1="21" x2="16" y2="21"></line></svg>
+            </span>
+            <span class="dash-mock-wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+            <span class="dash-mock-btn dash-mock-btn--solid">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+            </span>
+          </div>
         </div>
       </div>
-      {% endfor %}
+      <div class="dash-mock-float">
+        <span class="dash-mock-check">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+        </span>
+        <span class="dash-mock-float-text"><strong>Structured feedback</strong><small>Strengths, gaps &amp; next steps</small></span>
+      </div>
     </div>
+  </section>
+
+  {# ======================== C. Interview activity ==================== #}
+  <section class="dash-panel dash-activity" aria-labelledby="dash-activity-title">
+    <header class="dash-panel-head">
+      <div>
+        <h2 class="dash-panel-title" id="dash-activity-title">Recent interviews</h2>
+        <p class="dash-panel-meta">
+          {% if total %}
+            {{ completed }} completed{% if avg is not none %} · average {{ avg }}/5{% endif %}{% if active_count %} · {{ active_count }} in progress{% endif %}
+          {% else %}
+            Your practice sessions will appear here.
+          {% endif %}
+        </p>
+      </div>
+      <a class="dash-link" href="{{ url_for('interview.history') }}">View all history {{ ui.icon('chevron', 'ico') }}</a>
+    </header>
+
+    {% if recent %}
+    <ul class="dash-activity-list">
+      {% for s in recent %}
+      <li class="dash-activity-row">
+        <span class="dash-activity-mark" aria-hidden="true">{{ (s.role or 'Interview')[0]|upper }}</span>
+        <div class="dash-activity-body">
+          <div class="dash-activity-top">
+            <strong>{{ s.role or 'Interview session' }}</strong>
+            <span class="pill {% if s.status == 'completed' %}green{% elif s.status == 'cancelled' %}grey{% else %}amber{% endif %}">{{ s.status|capitalize }}</span>
+          </div>
+          <p class="dash-activity-meta">
+            <span>{{ s.created_at.strftime('%d %b %Y') }}</span>
+            <span>{{ s.turns|length }} question{{ "s" if s.turns|length != 1 }}</span>
+            {% if s.category %}<span>{{ s.category|capitalize }}</span>{% endif %}
+          </p>
+        </div>
+        <div class="dash-activity-end">
+          {% if s.overall_score is not none %}<span class="dash-score">{{ s.overall_score|round(2) }}<small>/5</small></span>{% endif %}
+          {% if s.status in ('completed', 'cancelled') %}
+          <a class="dash-row-link" href="{{ url_for('interview.report', session_id=s.id) }}">Report {{ ui.icon('chevron', 'ico') }}</a>
+          {% elif s.status in ('created', 'active', 'paused') %}
+          <a class="dash-row-link" href="{{ url_for('interview.room', session_id=s.id) }}">Continue {{ ui.icon('chevron', 'ico') }}</a>
+          {% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
     {% else %}
-    <div class="dg-empty-block">
-      <div class="empty-mark" aria-hidden="true">{{ ui.icon('history', 'ico') }}</div>
-      <h4 class="dg-empty-title">No interviews yet</h4>
-      <p class="dg-empty">Start your first mock interview to receive structured feedback and track your progress.</p>
-      <a class="btn btn-primary" href="{{ url_for('interview.setup') }}">Start Mock Interview</a>
+    <div class="dash-empty">
+      <span class="dash-empty-icon" aria-hidden="true">{{ ui.icon('interview', 'ico') }}</span>
+      <h3>No interviews yet</h3>
+      <p>Run your first mock interview to get structured feedback and start tracking your progress.</p>
+      <a class="btn btn-primary btn-sm" href="{{ url_for('interview.setup') }}">Start your first interview</a>
     </div>
     {% endif %}
   </section>
 
-  <div class="dg-side">
-    <aside class="dg-card">
-      <h2 class="dg-section-title">Recommended Next Action</h2>
+  {# ================= D. Preparation & progress ====================== #}
+  <div class="dash-split">
+
+    <section class="dash-panel dash-prep" aria-labelledby="dash-prep-title">
+      <header class="dash-panel-head">
+        <div>
+          <h2 class="dash-panel-title" id="dash-prep-title">Preparation</h2>
+          <p class="dash-panel-meta">The essentials for a stronger interview.</p>
+        </div>
+      </header>
+
+      {% set nxt = namespace(label="", url="", text="") %}
       {% if not resume %}
-        <p class="dg-next-text">Upload your resume to support resume-based interviews and profile matching.</p>
-        <a class="btn btn-primary dg-btn-lg" href="{{ url_for('resume.index') }}">Upload resume</a>
+        {% set nxt.label = "Upload resume" %}{% set nxt.url = url_for('resume.index') %}
+        {% set nxt.text = "Upload your resume to unlock resume-based interviews and job matching." %}
       {% elif jd_count == 0 %}
-        <p class="dg-next-text">Add a target job description to tailor your preparation to a specific role.</p>
-        <a class="btn btn-primary dg-btn-lg" href="{{ url_for('jd.index') }}">Add job description</a>
+        {% set nxt.label = "Add job description" %}{% set nxt.url = url_for('jd.index') %}
+        {% set nxt.text = "Add a target role so your practice and analysis match the job you want." %}
       {% elif total == 0 %}
-        <p class="dg-next-text">Run your first mock interview to start building your interview track record.</p>
-        <a class="btn btn-primary dg-btn-lg" href="{{ url_for('interview.setup') }}">Start interview</a>
+        {% set nxt.label = "Start interview" %}{% set nxt.url = url_for('interview.setup') %}
+        {% set nxt.text = "You are set up. Run your first mock interview to start your track record." %}
       {% elif avg is not none and avg < 2.5 %}
-        <p class="dg-next-text">Recent scores suggest room for improvement. Run another session and focus on clarity and completeness.</p>
-        <a class="btn btn-primary dg-btn-lg" href="{{ url_for('interview.setup') }}">Practice again</a>
+        {% set nxt.label = "Practice again" %}{% set nxt.url = url_for('interview.setup') %}
+        {% set nxt.text = "Recent scores suggest room to improve. Focus on clarity and completeness in the next session." %}
       {% else %}
-        <p class="dg-next-text">Try a new role, difficulty, or interview mode to broaden your preparation.</p>
-        <a class="btn btn-primary dg-btn-lg" href="{{ url_for('interview.setup') }}">New session</a>
+        {% set nxt.label = "New session" %}{% set nxt.url = url_for('interview.setup') %}
+        {% set nxt.text = "Try a new role, difficulty or interview mode to broaden your preparation." %}
       {% endif %}
-    </aside>
+      <div class="dash-next">
+        <span class="dash-next-icon" aria-hidden="true">{{ ui.icon('target', 'ico') }}</span>
+        <div class="dash-next-copy">
+          <span class="dash-next-eyebrow">Recommended next step</span>
+          <p>{{ nxt.text }}</p>
+        </div>
+        <a class="btn btn-sm btn-primary" href="{{ nxt.url }}">{{ nxt.label }}</a>
+      </div>
 
-    <aside class="dg-card">
-      <h2 class="dg-section-title">Your Preparation</h2>
-      <div class="dg-ring-wrap">
-        <span class="ring" style="--p: {{ progress }}"><span class="ring-inner"><strong>{{ progress }}%</strong><span>Overall progress</span></span></span>
+      <ul class="dash-check-list">
+        <li class="dash-check{% if resume %} is-done{% endif %}">
+          <span class="dash-check-icon" aria-hidden="true">{% if resume %}{{ ui.icon('check', 'ico') }}{% else %}{{ ui.icon('circle', 'ico') }}{% endif %}</span>
+          <span class="dash-check-text">
+            <strong>Resume</strong>
+            <small>{% if resume %}{{ resume.filename }}{% else %}No resume uploaded yet{% endif %}</small>
+          </span>
+          <a class="dash-check-link" href="{{ url_for('resume.index') }}">{% if resume %}Manage{% else %}Upload{% endif %}</a>
+        </li>
+        <li class="dash-check{% if profile_pct == 100 %} is-done{% endif %}">
+          <span class="dash-check-icon" aria-hidden="true">{% if profile_pct == 100 %}{{ ui.icon('check', 'ico') }}{% else %}{{ ui.icon('circle', 'ico') }}{% endif %}</span>
+          <span class="dash-check-text">
+            <strong>Profile</strong>
+            <small>{{ profile_pct }}% complete</small>
+          </span>
+          <a class="dash-check-link" href="{{ url_for('profile.edit') }}">Edit</a>
+        </li>
+        <li class="dash-check{% if jd_count %} is-done{% endif %}">
+          <span class="dash-check-icon" aria-hidden="true">{% if jd_count %}{{ ui.icon('check', 'ico') }}{% else %}{{ ui.icon('circle', 'ico') }}{% endif %}</span>
+          <span class="dash-check-text">
+            <strong>Target role</strong>
+            <small>{% if jd_count %}{{ jd_count }} job description{{ "s" if jd_count != 1 }}{% else %}No job description saved{% endif %}</small>
+          </span>
+          <a class="dash-check-link" href="{{ url_for('jd.index') }}">{% if jd_count %}Manage{% else %}Add{% endif %}</a>
+        </li>
+        <li class="dash-check{% if completed %} is-done{% endif %}">
+          <span class="dash-check-icon" aria-hidden="true">{% if completed %}{{ ui.icon('check', 'ico') }}{% else %}{{ ui.icon('circle', 'ico') }}{% endif %}</span>
+          <span class="dash-check-text">
+            <strong>Interview practice</strong>
+            <small>{{ completed }} completed session{{ "s" if completed != 1 }}</small>
+          </span>
+          <a class="dash-check-link" href="{{ url_for('interview.history') }}">View</a>
+        </li>
+      </ul>
+    </section>
+
+    {# ==================== Knowledge gap summary ====================== #}
+    <section class="dash-panel dash-kg" aria-labelledby="dash-kg-title">
+      <header class="dash-panel-head">
+        <div>
+          <h2 class="dash-panel-title" id="dash-kg-title">Knowledge gap</h2>
+          <p class="dash-panel-meta">How your documents measure up to a target role.</p>
+        </div>
+        {% if latest_gap %}<a class="dash-link" href="{{ url_for('knowledge_gap.history') }}">History</a>{% endif %}
+      </header>
+
+      {% if latest_gap %}
+      <div class="dash-kg-top">
+        <span class="dash-kg-badge">
+          {% if latest_gap.status == 'COMPLETED' and latest_gap.readiness_score is not none %}
+            <strong>{{ latest_gap.readiness_score|round(0)|int }}%</strong><span>preparation estimate</span>
+          {% else %}
+            <strong class="dash-kg-badge-status">{{ latest_gap.status|title }}</strong><span>analysis status</span>
+          {% endif %}
+        </span>
+        <div class="dash-kg-info">
+          <p class="dash-kg-title">{{ latest_gap.title or latest_gap.target_role or "Latest analysis" }}</p>
+          <p class="dash-kg-meta">{{ latest_gap.requirement_count }} requirement{{ "s" if latest_gap.requirement_count != 1 }}{% if latest_gap.created_at %} · {{ latest_gap.created_at.strftime('%d %b %Y') }}{% endif %}</p>
+        </div>
       </div>
-      <div class="dg-readiness">
-        <div class="dg-readiness-row">
-          <span class="dg-readiness-label">Resume readiness</span>
-          <span class="dg-readiness-value">{% if resume_ready %}Yes{% else %}Not uploaded{% endif %}</span>
-          <span class="dg-bar"><span class="dg-bar-fill" style="width: {{ resume_ready * 100 }}%"></span></span>
-        </div>
-        <div class="dg-readiness-row">
-          <span class="dg-readiness-label">Profile completion</span>
-          <span class="dg-readiness-value">{{ profile_pct }}%</span>
-          <span class="dg-bar"><span class="dg-bar-fill" style="width: {{ profile_pct }}%"></span></span>
-        </div>
-        <div class="dg-readiness-row">
-          <span class="dg-readiness-label">Technical skills</span>
-          <span class="dg-readiness-value">{{ skill_count }}</span>
-          <span class="dg-bar"><span class="dg-bar-fill" style="width: {{ skill_bar }}%"></span></span>
-        </div>
-        <div class="dg-readiness-row">
-          <span class="dg-readiness-label">Interview practice</span>
-          <span class="dg-readiness-value">{{ completed }} sessions</span>
-          <span class="dg-bar"><span class="dg-bar-fill" style="width: {{ interview_ready * 100 }}%"></span></span>
-        </div>
-        <div class="dg-readiness-row">
-          <span class="dg-readiness-label">Job description preparation</span>
-          <span class="dg-readiness-value">{% if jd_ready %}{{ jd_count }} saved{% else %}None added{% endif %}</span>
-          <span class="dg-bar"><span class="dg-bar-fill" style="width: {{ jd_ready * 100 }}%"></span></span>
-        </div>
+      {% if latest_gap.status == 'COMPLETED' %}
+      <div class="dash-kg-counts" aria-label="Skill evidence counts">
+        <span class="dash-kg-count dash-kg-count--strong"><strong>{{ latest_gap.strong_count }}</strong> strong</span>
+        <span class="dash-kg-count dash-kg-count--partial"><strong>{{ latest_gap.partial_count }}</strong> partial</span>
+        <span class="dash-kg-count dash-kg-count--verify"><strong>{{ latest_gap.needs_verification_count }}</strong> to verify</span>
+        <span class="dash-kg-count dash-kg-count--missing"><strong>{{ latest_gap.not_demonstrated_count }}</strong> missing</span>
       </div>
-    </aside>
+      {% endif %}
+      <div class="dash-kg-actions">
+        <a class="btn btn-sm btn-outline-primary" href="{{ url_for('knowledge_gap.report', analysis_id=latest_gap.id) }}">Open report</a>
+        <a class="btn btn-sm btn-ghost" href="{{ url_for('knowledge_gap.index') }}">New analysis</a>
+      </div>
+      {% else %}
+      <div class="dash-kg-empty">
+        <span class="dash-empty-icon" aria-hidden="true">{{ ui.icon('knowledge', 'ico') }}</span>
+        <p>Find out which skills your target role expects and where your resume still has gaps.</p>
+        <a class="btn btn-sm btn-outline-primary" href="{{ url_for('knowledge_gap.index') }}">Analyze my skills</a>
+      </div>
+      {% endif %}
+    </section>
+
   </div>
-</div>
-
-<div class="dg-secondary">
-  <aside class="dg-card">
-    <h2 class="dg-section-title">Readiness Checklist</h2>
-    <ul class="dg-checklist">
-      <li><span class="dg-check{% if resume %} dg-check-ok{% endif %}" aria-hidden="true">{% if resume %}{{ ui.icon('check', 'ico') }}{% else %}{{ ui.icon('circle', 'ico') }}{% endif %}</span><span>Resume completion: {% if resume %}{{ resume.filename }} <span class="pill green">{{ resume.status }}</span>{% else %}Not uploaded{% endif %}</span></li>
-      <li><span class="dg-check{% if profile and profile.completion_percent() == 100 %} dg-check-ok{% endif %}" aria-hidden="true">{% if profile and profile.completion_percent() == 100 %}{{ ui.icon('check', 'ico') }}{% else %}{{ ui.icon('circle', 'ico') }}{% endif %}</span><span>Profile completion: {{ profile.completion_percent() if profile else 0 }}%</span></li>
-      <li><span class="dg-check{% if jd_count %} dg-check-ok{% endif %}" aria-hidden="true">{% if jd_count %}{{ ui.icon('check', 'ico') }}{% else %}{{ ui.icon('circle', 'ico') }}{% endif %}</span><span>Job description availability: {% if jd_count %}{{ jd_count }} saved{% else %}None added{% endif %}</span></li>
-      <li><span class="dg-check{% if completed %} dg-check-ok{% endif %}" aria-hidden="true">{% if completed %}{{ ui.icon('check', 'ico') }}{% else %}{{ ui.icon('circle', 'ico') }}{% endif %}</span><span>Interview preparation: {{ completed }} completed session{{ "s" if completed != 1 else "" }}</span></li>
-    </ul>
-  </aside>
-
-  <aside class="dg-card">
-    <h2 class="dg-section-title">Activity Overview</h2>
-    <div class="dg-activity">
-      <div class="dg-activity-item"><span class="dg-activity-num">{{ total }}</span><span class="dg-activity-label">Total sessions</span></div>
-      <div class="dg-activity-item"><span class="dg-activity-num">{{ active_count }}</span><span class="dg-activity-label">In progress</span></div>
-      <div class="dg-activity-item"><span class="dg-activity-num">{{ completed }}</span><span class="dg-activity-label">Completed</span></div>
-      <div class="dg-activity-item"><span class="dg-activity-num">{{ cancelled_count }}</span><span class="dg-activity-label">Cancelled</span></div>
-    </div>
-  </aside>
-
-  <aside class="dg-card">
-    <h2 class="dg-section-title">Quick Access</h2>
-    <div class="dg-quick">
-      <a class="dg-quick-link" href="{{ url_for('interview.setup') }}">Practice Interview</a>
-      <a class="dg-quick-link" href="{{ url_for('interview.history') }}">Interview History</a>
-      <a class="dg-quick-link" href="{{ url_for('profile.view') }}">My Profile</a>
-      <a class="dg-quick-link" href="{{ url_for('resume.index') }}">Resume</a>
-      <a class="dg-quick-link" href="{{ url_for('knowledge_gap.index') }}">Knowledge Gap Detector</a>
-      <a class="dg-quick-link" href="{{ url_for('jd.index') }}">Job Match</a>
-    </div>
-  </aside>
 </div>
 {% endblock %}

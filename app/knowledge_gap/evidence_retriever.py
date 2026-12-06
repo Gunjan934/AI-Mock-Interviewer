@@ -62,9 +62,8 @@ def query_variants(requirement: Requirement) -> list[str]:
     """
     variants = [build_query(requirement)]
     bare = (requirement.skill or "").strip()
-    for candidate in (bare, f"{bare} {requirement.category}".strip()):
-        if candidate and all(candidate.lower() != v.lower() for v in variants):
-            variants.append(candidate)
+    if bare and bare.lower() != variants[0].lower():
+        variants.append(bare)
     return variants
 
 

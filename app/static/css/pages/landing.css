@@ -1,14 +1,42 @@
 /* Landing page */
+/* The landing page is standalone (it does not load main.css), so the shared
+   Intervia palette is mirrored here. Values match main.css exactly. */
 :root {
-  --land-bg: var(--color-ivory);
-  --land-surface: #FFFEFC;
-  --land-navy: #343C46;
-  --land-blue: #315F85;
-  --land-muted: #5C8AA9;
-  --land-soft: #E3EEF4;
-  --land-text: #343C46;
-  --land-secondary: #68717B;
-  --land-border: #E9DED1;
+  --primary-blue: #244B70;
+  --primary-blue-dark: #1C3C5B;
+  --primary-blue-hover: #2D587F;
+  --secondary-blue: #347DB5;
+  --secondary-blue-ink: #2E6FA1;
+  --accent-blue: #4D91D9;
+  --light-blue: #EAF2F8;
+  --blue-border: #D3E4F0;
+  --primary-lavender: #EAE8F5;
+  --light-lavender: #F4F2FA;
+  --lavender-border: #DCD8EE;
+  --lavender-ink: #5C6A8C;
+  --background: #F6F1EA;
+  --surface: #FFFEFC;
+  --text-primary: #343C46;
+  --text-secondary: #626B76;
+  --border-color: #E7DED4;
+  --soft-sand: #E9DED1;
+
+  /* Readability scrim over the preserved hero photograph */
+  --hero-scrim-h: linear-gradient(to right,
+    rgba(234, 242, 248, 0.90) 0%, rgba(234, 242, 248, 0.66) 32%,
+    rgba(234, 232, 245, 0.32) 58%, rgba(234, 232, 245, 0.06) 82%, rgba(234, 232, 245, 0) 100%);
+  --hero-scrim-v: linear-gradient(to bottom,
+    rgba(234, 242, 248, 0.92) 0%, rgba(234, 242, 248, 0.64) 45%, rgba(234, 232, 245, 0.36) 100%);
+
+  --land-bg: var(--background);
+  --land-surface: var(--surface);
+  --land-navy: var(--primary-blue);
+  --land-blue: var(--primary-blue);
+  --land-muted: #5F86A8;
+  --land-soft: var(--light-blue);
+  --land-text: var(--text-primary);
+  --land-secondary: var(--text-secondary);
+  --land-border: var(--border-color);
   --font-body: "Inter", "Manrope", -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   --font-display: "Inter", "Manrope", -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
 }
@@ -36,9 +64,9 @@ body.landing {
 
 .btn { display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; font-weight: 600; font-size: 0.92rem; padding: 0.68rem 1.25rem; text-decoration: none; border: 1px solid transparent; transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease; cursor: pointer; }
 .btn-primary { background: var(--land-blue); border-color: var(--land-blue); color: #FFFEFC !important; }
-.btn-primary:hover { background: #295378; border-color: #295378; }
-.btn-outline { background: var(--land-surface); border-color: var(--land-border); color: var(--land-text) !important; }
-.btn-outline:hover { border-color: #D8C5B5; background: #F1EADF; }
+.btn-primary:hover { background: var(--primary-blue-hover); border-color: var(--primary-blue-hover); }
+.btn-outline { background: var(--land-surface); border-color: var(--lavender-border); color: var(--land-text) !important; }
+.btn-outline:hover { border-color: var(--accent-blue); background: var(--light-lavender); }
 .btn-sm { font-size: 0.84rem; padding: 0.48rem 0.95rem; }
 
 .land-hero { max-width: 1160px; margin: 0 auto; padding: 4.5rem 1.5rem 3.5rem; display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 3rem; align-items: center; }
@@ -51,7 +79,7 @@ body.landing {
 .hero-card { background: var(--land-surface); border: 1px solid var(--land-border); border-radius: 16px; padding: 1.5rem; box-shadow: 0 8px 24px rgba(52, 60, 70, 0.07); }
 .hero-card h3 { margin: 0 0 0.75rem; color: var(--land-navy); font-size: 1rem; }
 .hero-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.65rem; }
-.hero-list li { padding: 0.7rem 0.8rem; border: 1px solid var(--land-border); border-radius: 10px; background: #F1EADF; color: var(--land-text); font-size: 0.92rem; }
+.hero-list li { padding: 0.7rem 0.8rem; border: 1px solid var(--lavender-border); border-radius: 10px; background: var(--light-lavender); color: var(--land-text); font-size: 0.92rem; }
 .hero-list strong { color: var(--land-navy); }
 
 .land-section { max-width: 1160px; margin: 0 auto; padding: 1rem 1.5rem 3.5rem; }
@@ -96,16 +124,18 @@ body.landing {
 /* --- Subtle professional refinements (additive; original layout preserved) --- */
 /* Subtle blue palette per landing design direction */
 :root {
-  --land-primary: #315F85;
-  --land-secondary-blue: #347DB5;
-  --land-light-blue: #EAF2F8;
-  --land-warm-ivory: #F6F1EA;
-  --land-soft-sand: #E9DED1;
-  --land-charcoal: #343C46;
+  --land-primary: var(--primary-blue);
+  --land-secondary-blue: var(--secondary-blue);
+  --land-light-blue: var(--light-blue);
+  --land-lavender: var(--primary-lavender);
+  --land-lavender-soft: var(--light-lavender);
+  --land-warm-ivory: var(--background);
+  --land-soft-sand: var(--soft-sand);
+  --land-charcoal: var(--text-primary);
   --land-white: #FFFFFF;
-  --land-bg: #F6F1EA;
+  --land-bg: var(--background);
   --land-surface: #FFFFFF;
-  --land-blue: #315F85;
+  --land-blue: var(--primary-blue);
 }
 
 /* Clean nav */
@@ -133,7 +163,7 @@ body.landing {
 .hero-card { background: var(--land-white); border: 1px solid var(--land-border); border-radius: 16px; box-shadow: 0 4px 16px rgba(52, 60, 70, 0.06); padding: 1.5rem; }
 .hero-card h3 { margin: 0 0 0.85rem; color: var(--land-charcoal); font-size: 1.02rem; }
 .hero-list { gap: 0.55rem; }
-.hero-list li { padding: 0.75rem 0.85rem; border-radius: 10px; background: var(--land-light-blue); border: 1px solid #E1EDF4; color: var(--land-charcoal); }
+.hero-list li { padding: 0.75rem 0.85rem; border-radius: 10px; background: var(--light-lavender); border: 1px solid var(--lavender-border); color: var(--land-charcoal); }
 .hero-list strong { color: var(--land-primary); }
 
 /* Feature cards: light neutral bg, subtle border, soft shadow, consistent spacing */
@@ -277,7 +307,7 @@ body.landing { line-height: 1.6; }
 @media (max-width: 900px) { .land-hero.land-hero-photo { background-position: left center !important; } }
 
 /* Image removed; restore natural previous layout + proper spacing. */
-.land-hero { background-image: none !important; background-color: transparent; min-height: 0 !important; height: auto !important; width: 100%; }
+.land-hero:not(.land-hero-photo) { background-image: none !important; background-color: transparent; min-height: 0 !important; height: auto !important; width: 100%; }
 .land-hero .hero-card { justify-self: auto; }
 
 /* No black background: hero transparent, page warm-ivory */
@@ -330,3 +360,114 @@ html { scroll-behavior: smooth; }
 @media (max-width: 900px) { .land-hero.land-hero-photo::before { background: linear-gradient(to bottom, rgba(246,241,234,0.58) 0%, rgba(246,241,234,0.45) 50%, rgba(246,241,234,0.25) 100%) !important; } }
 .land-hero.land-hero-photo > * { position: relative; z-index: 1; }
 .land-nav { position: fixed !important; top: 0; left: 0; right: 0; z-index: 20; background: rgba(255,255,255,0.70); border-bottom: 1px solid rgba(233,222,209,0.6); }
+
+/* ===== Responsive navigation + small-screen polish ===== */
+.land-menu-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  flex-shrink: 0;
+  border: 1px solid var(--land-border);
+  border-radius: 10px;
+  background: var(--land-surface);
+  color: var(--land-text);
+  cursor: pointer;
+}
+.land-menu-btn:hover { border-color: var(--land-blue); color: var(--land-blue); }
+.land-menu-btn:focus-visible { outline: 3px solid rgba(49, 95, 133, 0.35); outline-offset: 2px; }
+.land-mobile-menu { display: none; }
+
+@media (max-width: 720px) {
+  .land-menu-btn { display: inline-flex; }
+  .land-nav-inner { gap: 0.6rem; }
+  .land-mobile-menu {
+    display: flex;
+    flex-direction: column;
+    padding: 0.25rem 1rem 0.75rem;
+    background: var(--land-white, #FFFFFF);
+    border-top: 1px solid var(--land-border);
+  }
+  .land-mobile-menu[hidden] { display: none; }
+  .land-mobile-menu a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0.7rem 0.35rem;
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--land-text, #343C46);
+    text-decoration: none;
+    border-bottom: 1px solid var(--land-border);
+  }
+  .land-mobile-menu a:last-child { border-bottom: 0; }
+  .land-mobile-menu a:hover { color: var(--land-blue, #244B70); }
+}
+@media (min-width: 721px) { .land-mobile-menu { display: none !important; } }
+
+@media (pointer: coarse) {
+  .land-brand, .land-signin, .land-links a, .land-mobile-menu a { min-height: 44px; display: inline-flex; align-items: center; }
+}
+
+@media (max-width: 480px) {
+  .land-nav-inner { padding: 0.75rem 0.9rem; gap: 0.5rem; }
+  .land-actions { gap: 0.4rem; }
+  .land-actions .land-signin { display: none; }
+  .land-actions .btn-sm { padding: 0.5rem 0.8rem; }
+  .land-hero { padding: calc(4.2rem + 1rem) 1rem 2.4rem !important; }
+  .land-hero .lede { font-size: 1rem; }
+  .land-hero h1 { font-size: clamp(1.7rem, 1rem + 5vw, 2rem); }
+  .hero-card { padding: 1.1rem; }
+  .hero-list li { font-size: 0.88rem; }
+  .land-section { padding: 1.25rem 1rem 2.5rem !important; }
+  .land-strip { padding: 0 1rem 2.5rem !important; }
+  .cta-band { padding: 1.25rem; }
+  .cta-band h2 { font-size: 1.25rem; }
+  .land-footer-inner { padding: 1.4rem 1rem; }
+  .land-footer-inner .copy { margin-left: 0; }
+  #features, #how { scroll-margin-top: 4.5rem; }
+}
+
+/* ============================================================================
+   Blue + lavender identity (final layer)
+   The hero photograph and its composition are preserved; only the
+   readability scrim and the surrounding surfaces adopt the new palette.
+   ========================================================================== */
+.land-hero.land-hero-photo::before { background: var(--hero-scrim-h) !important; }
+@media (max-width: 900px) { .land-hero.land-hero-photo::before { background: var(--hero-scrim-v) !important; } }
+.land-hero h1 { color: var(--primary-blue) !important; }
+.land-hero h1 .hl { color: var(--secondary-blue) !important; }
+.land-hero .lede { color: #3F4B5A !important; }
+
+/* Navigation */
+.land-nav { background: rgba(255, 254, 252, 0.88) !important; border-bottom-color: rgba(220, 216, 238, 0.75) !important; }
+@media (max-width: 720px) { .land-nav { background: rgba(255, 254, 252, 0.95) !important; } }
+.land-links a:hover, .land-signin:hover { color: var(--primary-blue); }
+.land-mobile-menu { border-top-color: var(--lavender-border); }
+.land-mobile-menu a { border-bottom-color: var(--lavender-border); }
+.land-mobile-menu a:hover { color: var(--primary-blue) !important; }
+
+/* Hero card */
+.hero-card { border-color: var(--lavender-border) !important; box-shadow: 0 18px 40px -30px rgba(36, 75, 112, 0.45) !important; }
+.hero-card h3 { color: var(--primary-blue) !important; }
+.hero-list li { background: var(--light-lavender) !important; border-color: var(--lavender-border) !important; }
+.hero-list strong { color: var(--primary-blue) !important; }
+
+/* Feature cards */
+.feature-card { border-color: var(--border-color); }
+.feature-card:hover { border-color: var(--accent-blue); box-shadow: 0 10px 26px -18px rgba(36, 75, 112, 0.45); }
+
+/* How it works */
+.trio { border-top-color: var(--lavender-border); }
+.trio-item { border-color: var(--lavender-border); background: #FCFBFE; }
+.trio-item .step-num { display: inline-block; padding: 0.18rem 0.6rem; border-radius: 999px; background: var(--primary-lavender); color: var(--lavender-ink); }
+
+/* Closing band */
+.cta-band { background: var(--primary-blue); }
+.cta-band p { color: #DCE6F0; }
+
+/* Footer */
+.land-footer { border-top-color: var(--lavender-border); }
+.land-footer-inner .copy { color: var(--text-secondary); }

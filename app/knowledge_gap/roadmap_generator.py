@@ -30,7 +30,7 @@ from app.models.knowledge_gap import (
 )
 
 _MAX_TOPICS = 10
-_MAX_QUESTIONS = 14
+_MAX_QUESTIONS = 24
 
 _CATEGORY_CONCEPTS = {
     "Programming": ["language fundamentals", "data structures", "object-oriented design", "complexity analysis", "debugging"],
@@ -93,7 +93,9 @@ def generate_roadmap(
             continue
         topic = _fallback_topic(assessment)
         topics.append(topic)
-        questions.extend(_fallback_questions(assessment, count=2))
+        # More preparation questions for the highest-priority gaps.
+        count = {PRIORITY_HIGH: 4, PRIORITY_MEDIUM: 3}.get(topic.priority, 2)
+        questions.extend(_fallback_questions(assessment, count=count))
 
     # Keep only topics backed by a real gap, ordered by priority then importance.
     gap_keys = {a.requirement.key() for a in gaps}
@@ -144,30 +146,96 @@ def _fallback_topic(assessment: SkillAssessment) -> RoadmapTopic:
     )
 
 
+_CATEGORY_QUESTION_TEMPLATES = {
+    "Programming": [
+        "Explain the difference between common data structures in {skill} and when you would choose each.",
+        "How does error/exception handling work in {skill}? Give a concrete example.",
+        "Explain an OOP concept in {skill} using an example from one of your projects.",
+        "How do you debug and test {skill} code before shipping it?",
+    ],
+    "Machine Learning": [
+        "Explain the difference between classification and regression with an example.",
+        "How does cross-validation help you evaluate a model?",
+        "Explain precision, recall and F1-score, and when each matters.",
+        "How would you handle an imbalanced dataset?",
+        "Walk me through how you selected and evaluated the model in your project.",
+    ],
+    "Deep Learning": [
+        "Explain how a neural network learns (forward pass, loss, backpropagation).",
+        "What is overfitting in deep learning, and which techniques reduce it?",
+        "Compare CNN and transformer architectures for a task you know.",
+        "How would you debug a model that is not learning?",
+    ],
+    "Generative AI": [
+        "What is RAG, and why is retrieval useful for an LLM application?",
+        "How does semantic retrieval work, and how do embeddings represent documents?",
+        "What is the purpose of chunking, and how do you choose chunk size and overlap?",
+        "What is the difference between vector search and keyword search? When would you use hybrid retrieval?",
+        "How would you evaluate retrieval quality in a RAG system?",
+        "How do you reduce hallucinations in a generated answer?",
+    ],
+    "Backend": [
+        "Walk me through the request lifecycle of a {skill} application.",
+        "How do you structure a Flask app into routes, models and services?",
+        "How do you design a REST endpoint: validation, status codes and error handling?",
+        "How do you prevent SQL injection and handle authentication in an API?",
+    ],
+    "Frontend": [
+        "How do you structure the components of a {skill} page?",
+        "How do you manage state in a frontend application?",
+        "What does accessibility mean in practice for a form or table?",
+    ],
+    "Databases": [
+        "How do you design a schema for a many-to-many relationship?",
+        "When does an index speed up a query, and when can it hurt?",
+        "Explain transactions and isolation levels in {skill}.",
+        "A query is slow in production - how do you diagnose it?",
+    ],
+    "Data Engineering": [
+        "How would you design a data pipeline for a recurring ingestion job?",
+        "What is the difference between batch and streaming processing?",
+        "How do you ensure data quality in a pipeline?",
+    ],
+    "Cloud & DevOps": [
+        "What is the difference between a container and a virtual machine?",
+        "Walk me through deploying a Flask app with {skill}.",
+        "How do you monitor a deployed service and detect failures?",
+    ],
+    "Tools": [
+        "How do you use {skill} in your day-to-day workflow?",
+        "How do you keep work reviewable with branches, commits and pull requests?",
+    ],
+    "Soft Skills": [
+        "Tell me about a situation where {skill} mattered. What did you do and what was the outcome?",
+        "How do you demonstrate {skill} when working with a team under pressure?",
+        "Describe feedback you received about {skill} and how you acted on it.",
+    ],
+}
+
+
 def _fallback_questions(assessment: SkillAssessment, *, count: int = 2) -> list[GeneratedQuestion]:
     skill = assessment.skill
-    pool = [
+    category = assessment.requirement.category
+    pool = list(_CATEGORY_QUESTION_TEMPLATES.get(category, []))
+    pool += [
         f"What is {skill}, and which problem does it solve in a real project?",
         f"Describe a project where you used {skill}. What did you build, and what trade-offs did you make?",
         f"How would you evaluate whether your {skill} solution is correct and effective?",
         f"Which common mistakes do people make with {skill}, and how do you avoid them?",
     ]
     if assessment.requirement.kind == "soft":
-        pool = [
-            f"Tell me about a situation where {skill} mattered. What did you do and what was the outcome?",
-            f"How do you demonstrate {skill} when working with a team under pressure?",
-            f"Describe feedback you received about {skill} and how you acted on it.",
-        ]
+        pool = _CATEGORY_QUESTION_TEMPLATES["Soft Skills"] + pool
     if assessment.requirement.kind == "experience":
         pool = [
             "Walk me through your most relevant professional experience and the impact you had.",
             "Which project best demonstrates the experience this role asks for, and why?",
-        ]
+        ] + pool
     if assessment.requirement.kind == "education":
         pool = [
             "Which coursework or training best prepared you for this role?",
             "How did your education background translate into practical project work?",
-        ]
+        ] + pool
+    pool = [q.replace("{skill}", skill) for q in pool]
     return [
         GeneratedQuestion(
             skill=skill, question=q, difficulty="standard",
@@ -275,12 +343,23 @@ def _q_key(skill: str) -> str:
 
 
 def _dedupe_questions(questions: list[GeneratedQuestion]) -> list[GeneratedQuestion]:
-    seen: set[str] = set()
+    """Drop exact and near-duplicate questions (same wording, different words)."""
+    seen: list[set[str]] = []
     out = []
     for q in questions:
-        key = q.question.strip().casefold()
-        if key in seen:
+        tokens = set(re.findall(r"[a-z0-9]+", q.question.lower())) - {
+            "a", "an", "the", "is", "are", "do", "does", "you", "your", "and", "or",
+            "to", "of", "in", "on", "for", "with", "how", "what", "which", "would",
+            "explain", "describe",
+        }
+        if not tokens:
             continue
-        seen.add(key)
+        duplicate = any(
+            len(tokens & previous) / max(1, len(tokens | previous)) >= 0.85
+            for previous in seen
+        )
+        if duplicate:
+            continue
+        seen.append(tokens)
         out.append(q)
     return out

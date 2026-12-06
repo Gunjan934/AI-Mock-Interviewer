@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import logging
 import shutil
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -44,7 +45,7 @@ from app.knowledge_gap.ingestion import (
     index_chunks,
     load_analysis_chunks,
 )
-from app.knowledge_gap.llm import get_ai_service
+from app.knowledge_gap.llm import get_ai_service, make_gap_ai
 from app.knowledge_gap.requirement_analyzer import analyze_requirements
 from app.knowledge_gap.roadmap_generator import generate_roadmap
 from app.models.knowledge_gap import (
@@ -55,6 +56,10 @@ from app.models.knowledge_gap import (
     DOC_JOB_DESCRIPTION,
     DOC_RESUME,
     DOC_SUPPORTING,
+    IMPORTANCE_REQUIRED,
+    STATUS_NEEDS_VERIFICATION,
+    STATUS_NOT_DEMONSTRATED,
+    STATUS_STRONG,
     GapAnalysis,
     GapDocument,
     GapEvidence,
@@ -109,9 +114,13 @@ def create_analysis(
     supporting_files: list | None = None,
     job_title: str = "",
     ai_service=None,
+    use_ai: bool = True,
     app=None,
 ) -> GapAnalysis:
-    """Validate inputs, persist the analysis and run the RAG pipeline."""
+    """Validate inputs, persist the analysis and run the RAG pipeline.
+
+    ``use_ai=False`` skips all LLM refinement (fast deterministic report).
+    """
     app = app or current_app
     jd_text = (job_description_text or "").strip()
     if len(jd_text) < MIN_JOB_DESCRIPTION_CHARS:
@@ -146,7 +155,7 @@ def create_analysis(
             pass
         raise AnalysisError(str(exc)) from exc
 
-    return run_analysis(analysis.id, user_id=user_id, ai_service=ai_service, app=app)
+    return run_analysis(analysis.id, user_id=user_id, ai_service=ai_service, use_ai=use_ai, app=app)
 
 
 def rerun_analysis(
@@ -157,6 +166,7 @@ def rerun_analysis(
     job_description_text: str | None = None,
     supporting_files: list | None = None,
     ai_service=None,
+    use_ai: bool = True,
     app=None,
 ) -> GapAnalysis:
     """Create a fresh analysis from an existing one (optionally new resume/JD)."""
@@ -206,7 +216,7 @@ def rerun_analysis(
     except Exception as exc:
         db.session.rollback()
         raise AnalysisError(str(exc)) from exc
-    return run_analysis(analysis.id, user_id=user_id, ai_service=ai_service, app=app)
+    return run_analysis(analysis.id, user_id=user_id, ai_service=ai_service, use_ai=use_ai, app=app)
 
 
 def delete_analysis(analysis_id: int, user_id: int, app=None) -> bool:
@@ -239,7 +249,8 @@ def toggle_topic(topic_id: int, user_id: int) -> GapLearningTopic | None:
 # ---------------------------------------------------------------------------
 # Pipeline
 # ---------------------------------------------------------------------------
-def run_analysis(analysis_id: int, *, user_id: int, ai_service=None, app=None) -> GapAnalysis:
+def run_analysis(analysis_id: int, *, user_id: int, ai_service=None, use_ai: bool = True,
+                 app=None) -> GapAnalysis:
     app = app or current_app
     analysis = get_analysis(analysis_id, user_id)
     if analysis is None:
@@ -249,7 +260,7 @@ def run_analysis(analysis_id: int, *, user_id: int, ai_service=None, app=None) -
     db.session.commit()
 
     try:
-        _run_pipeline(analysis, ai_service=ai_service, app=app)
+        _run_pipeline(analysis, ai_service=ai_service, use_ai=use_ai, app=app)
     except Exception as exc:  # noqa: BLE001 - persist a safe failure state
         logger.exception("Knowledge gap analysis failed id=%s", analysis.id)
         db.session.rollback()
@@ -265,9 +276,9 @@ def run_analysis(analysis_id: int, *, user_id: int, ai_service=None, app=None) -
     return analysis
 
 
-def _run_pipeline(analysis: GapAnalysis, *, ai_service, app) -> None:
+def _run_pipeline(analysis: GapAnalysis, *, ai_service, use_ai: bool = True, app) -> None:
     cfg = get_rag_config(app)
-    ai_service = ai_service or get_ai_service(app)
+    gap_ai = make_gap_ai(app, ai_service) if use_ai else None
     collection = f"gap_analysis_{analysis.id}"
     documents = analysis.documents.order_by(GapDocument.id).all()
     if not documents:
@@ -275,66 +286,29 @@ def _run_pipeline(analysis: GapAnalysis, *, ai_service, app) -> None:
     if not any(d.document_type == DOC_RESUME for d in documents):
         raise AnalysisError("A resume is required for the analysis.")
 
-    all_chunks = []
-    for doc in documents:
-        try:
-            units = _extract_units(doc, analysis, app)
-            GapPage.query.filter_by(document_id=doc.id).delete(synchronize_session=False)
-            for unit in units:
-                db.session.add(GapPage(
-                    document_id=doc.id, user_id=analysis.user_id,
-                    page_number=int(unit.page_number), section=(unit.section or None),
-                    original_text=unit.text, extraction_status="EXTRACTED",
-                ))
-            # The job description is the REQUIREMENT source, never candidate
-            # evidence: indexing it would make every requirement look
-            # "demonstrated" by the JD itself. Only candidate documents are
-            # embedded and retrieved.
-            chunks = []
-            if doc.document_type != DOC_JOB_DESCRIPTION:
-                chunks = chunk_units(
-                    units,
-                    document_id=doc.id,
-                    document_name=doc.original_filename,
-                    document_type=doc.document_type,
-                    user_id=analysis.user_id,
-                    analysis_id=analysis.id,
-                    collection=collection,
-                    chunk_size=int(cfg.get("RAG_CHUNK_SIZE", 800)),
-                    chunk_overlap=int(cfg.get("RAG_CHUNK_OVERLAP", 150)),
-                )
-            doc.total_pages = len(units)
-            doc.total_chunks = len(chunks)
-            doc.processing_status = ANALYSIS_COMPLETED
-            doc.error_message = ""
-            all_chunks.extend(chunks)
-        except DocumentIngestionError as exc:
-            doc.processing_status = ANALYSIS_FAILED
-            doc.error_message = str(exc)[:2000]
-            if doc.document_type == DOC_RESUME:
-                raise AnalysisError(f"Could not read your resume: {exc}") from exc
-            logger.warning("Supporting document %s could not be read: %s", doc.id, exc)
-        db.session.flush()
-
-    if not all_chunks:
-        raise AnalysisError(
-            "No extractable text was found in the uploaded documents. "
-            "If your resume is a scanned PDF, OCR is required."
-        )
-
-    # Embeddings + vector index (RAG is central: no keyword-only fallback).
-    indexed = index_chunks(all_chunks, analysis_id=analysis.id, user_id=analysis.user_id, app=app)
-    if indexed == 0:
-        raise AnalysisError("The documents could not be indexed for retrieval.")
-
-    # Dynamic requirements from the job description.
+    # Requirement extraction only needs the job description, so it runs in
+    # parallel with local document extraction/indexing. The thread touches no
+    # database rows and is bounded by the GapAI time budget.
     max_reqs = int(app.config.get("KNOWLEDGE_GAP_MAX_REQUIREMENTS", 30))
-    role_title, requirements = analyze_requirements(
+    executor = ThreadPoolExecutor(max_workers=1)
+    req_future = executor.submit(
+        analyze_requirements,
         analysis.job_description_text,
         role_title=analysis.target_role,
-        ai_service=ai_service,
+        ai_service=gap_ai,
         max_requirements=max_reqs,
     )
+
+    all_chunks = []
+    try:
+        _extract_and_index(analysis, documents, cfg, collection, all_chunks, app)
+    except Exception:
+        executor.shutdown(wait=False)
+        raise
+
+    # Requirements were extracted in parallel with the local work above.
+    role_title, requirements = req_future.result()
+    executor.shutdown(wait=False)
     if not requirements:
         raise AnalysisError(
             "No measurable requirements could be extracted from this job description. "
@@ -355,13 +329,13 @@ def _run_pipeline(analysis: GapAnalysis, *, ai_service, app) -> None:
         document_ids=document_ids,
         all_chunks=chunks,
         top_k=int(app.config.get("KNOWLEDGE_GAP_TOP_K", 6)),
-        similarity_threshold=float(app.config.get("KNOWLEDGE_GAP_EVIDENCE_THRESHOLD", 0.18)),
+        similarity_threshold=float(app.config.get("KNOWLEDGE_GAP_EVIDENCE_THRESHOLD", 0.15)),
         app=app,
     )
 
     # Classification + score.
     assessments = assess_skills(
-        requirements, evidence_map, ai_service=ai_service,
+        requirements, evidence_map, ai_service=gap_ai,
         role_title=analysis.target_role, jd_text=analysis.job_description_text,
     )
     score = readiness_score(assessments)
@@ -369,10 +343,9 @@ def _run_pipeline(analysis: GapAnalysis, *, ai_service, app) -> None:
 
     # Personalized roadmap + targeted questions.
     topics, questions = generate_roadmap(
-        assessments, ai_service=ai_service,
+        assessments, ai_service=gap_ai,
         role_title=analysis.target_role, jd_text=analysis.job_description_text,
     )
-
     # Persist the report.
     skill_rows: dict[str, GapSkill] = {}
     for assessment in assessments:
@@ -446,6 +419,59 @@ def _run_pipeline(analysis: GapAnalysis, *, ai_service, app) -> None:
     analysis.status = ANALYSIS_COMPLETED
     analysis.completed_at = datetime.now(timezone.utc)
     db.session.commit()
+
+
+def _extract_and_index(analysis, documents, cfg, collection, all_chunks, app) -> None:
+    """Extract, chunk and embed the candidate documents into the vector store."""
+    for doc in documents:
+        try:
+            units = _extract_units(doc, analysis, app)
+            GapPage.query.filter_by(document_id=doc.id).delete(synchronize_session=False)
+            for unit in units:
+                db.session.add(GapPage(
+                    document_id=doc.id, user_id=analysis.user_id,
+                    page_number=int(unit.page_number), section=(unit.section or None),
+                    original_text=unit.text, extraction_status="EXTRACTED",
+                ))
+            # The job description is the REQUIREMENT source, never candidate
+            # evidence: indexing it would make every requirement look
+            # "demonstrated" by the JD itself. Only candidate documents are
+            # embedded and retrieved.
+            chunks = []
+            if doc.document_type != DOC_JOB_DESCRIPTION:
+                chunks = chunk_units(
+                    units,
+                    document_id=doc.id,
+                    document_name=doc.original_filename,
+                    document_type=doc.document_type,
+                    user_id=analysis.user_id,
+                    analysis_id=analysis.id,
+                    collection=collection,
+                    chunk_size=int(cfg.get("RAG_CHUNK_SIZE", 800)),
+                    chunk_overlap=int(cfg.get("RAG_CHUNK_OVERLAP", 150)),
+                )
+            doc.total_pages = len(units)
+            doc.total_chunks = len(chunks)
+            doc.processing_status = ANALYSIS_COMPLETED
+            doc.error_message = ""
+            all_chunks.extend(chunks)
+        except DocumentIngestionError as exc:
+            doc.processing_status = ANALYSIS_FAILED
+            doc.error_message = str(exc)[:2000]
+            if doc.document_type == DOC_RESUME:
+                raise AnalysisError(f"Could not read your resume: {exc}") from exc
+            logger.warning("Supporting document %s could not be read: %s", doc.id, exc)
+        db.session.flush()
+
+    if not all_chunks:
+        raise AnalysisError(
+            "No extractable text was found in the uploaded documents. "
+            "If your resume is a scanned PDF, OCR is required."
+        )
+    # Embeddings + vector index (RAG is central: no keyword-only fallback).
+    indexed = index_chunks(all_chunks, analysis_id=analysis.id, user_id=analysis.user_id, app=app)
+    if indexed == 0:
+        raise AnalysisError("The documents could not be indexed for retrieval.")
 
 
 # ---------------------------------------------------------------------------
@@ -528,7 +554,28 @@ def _extract_units(doc: GapDocument, analysis: GapAnalysis, app):
 # ---------------------------------------------------------------------------
 # Report helpers
 # ---------------------------------------------------------------------------
+_STATUS_ORDER = {"not_demonstrated": 0, "needs_verification": 1, "partial": 2, "strong": 3}
+
+
+def skill_priority(skill: GapSkill, topic_priority: str | None = None) -> str:
+    """High/medium/low preparation priority for one classified requirement."""
+    if topic_priority in {"high", "medium", "low"}:
+        return topic_priority
+    required = skill.importance == IMPORTANCE_REQUIRED
+    if required and skill.status in {STATUS_NOT_DEMONSTRATED, STATUS_NEEDS_VERIFICATION}:
+        return "high"
+    if required or skill.status in {STATUS_NOT_DEMONSTRATED, STATUS_NEEDS_VERIFICATION}:
+        return "medium"
+    return "low"
+
+
 def report_data(analysis: GapAnalysis) -> dict:
+    """Assemble the single-pass report view model (no duplicated sections).
+
+    Skills are classified once and reused by the coverage table, the priority
+    gaps and the grouped questions; evidence is only exposed as small source
+    references, never as a second raw-text section.
+    """
     skills = analysis.skills.all()
     grouped: dict[str, list[GapSkill]] = {}
     for skill in skills:
@@ -537,10 +584,42 @@ def report_data(analysis: GapAnalysis) -> dict:
     by_priority: dict[str, list[GapLearningTopic]] = {"high": [], "medium": [], "low": []}
     for topic in topics:
         by_priority.setdefault(topic.priority, []).append(topic)
-    evidence = {
-        s.id: s.evidence.all() for s in skills
+
+    topic_priority_by_skill = {
+        t.skill_id: t.priority for t in topics if t.skill_id is not None
     }
-    documents = analysis.documents.order_by(GapDocument.id).all()
+    priority_by_skill = {
+        s.id: skill_priority(s, topic_priority_by_skill.get(s.id)) for s in skills
+    }
+
+    questions_by_skill: list[dict] = []
+    grouped_questions: dict[str, dict] = {}
+    for question in analysis.questions.all():
+        entry = grouped_questions.get(question.skill)
+        if entry is None:
+            skill_row = next((s for s in skills if s.id == question.skill_id), None)
+            entry = {
+                "skill": question.skill,
+                "status": skill_row.status if skill_row else None,
+                "priority": priority_by_skill.get(skill_row.id, "medium") if skill_row else "medium",
+                "questions": [],
+            }
+            grouped_questions[question.skill] = entry
+            questions_by_skill.append(entry)
+        entry["questions"].append(question)
+    questions_by_skill.sort(key=lambda e: (
+        {"high": 0, "medium": 1, "low": 2}.get(e["priority"], 3),
+        _STATUS_ORDER.get(e["status"] or "", 9),
+        e["skill"].casefold(),
+    ))
+
+    gaps = [s for s in skills if s.status != STATUS_STRONG]
+    gaps.sort(key=lambda s: (
+        {"high": 0, "medium": 1, "low": 2}.get(priority_by_skill.get(s.id, "medium"), 3),
+        _STATUS_ORDER.get(s.status, 9),
+        s.skill.casefold(),
+    ))
+    source_refs = {s.id: _source_refs(s) for s in skills}
     return {
         "analysis": analysis,
         "skills": skills,
@@ -548,13 +627,42 @@ def report_data(analysis: GapAnalysis) -> dict:
         "topics": topics,
         "topics_by_priority": by_priority,
         "questions": analysis.questions.all(),
-        "evidence": evidence,
-        "documents": documents,
+        "questions_by_skill": questions_by_skill,
+        "documents": analysis.documents.order_by(GapDocument.id).all(),
         "status_labels": STATUS_LABELS,
-        "priority_areas": [s for s in skills if s.status != "strong"][:5],
+        "priority_by_skill": priority_by_skill,
+        "source_refs": source_refs,
+        "strong_skills": [s for s in skills if s.status == STATUS_STRONG][:4],
+        "gap_skills": gaps,
+        "priority_areas": gaps[:5],
         "completed_topics": sum(1 for t in topics if t.completed),
         "total_topics": len(topics),
     }
+
+
+def _source_refs(skill: GapSkill, limit: int = 2) -> list[dict]:
+    """Small de-duplicated source references for the coverage table."""
+    refs: list[dict] = []
+    seen: set[tuple] = set()
+    for ev in skill.evidence.order_by(GapEvidence.id).limit(6):
+        key = (ev.document_id, ev.document_name, ev.page_number)
+        if key in seen:
+            continue
+        seen.add(key)
+        refs.append({
+            "document_id": ev.document_id,
+            "document_name": _short_doc_name(ev.document_name),
+            "document_type": ev.document_type,
+            "page_number": ev.page_number,
+        })
+        if len(refs) >= limit:
+            break
+    return refs
+
+
+def _short_doc_name(name: str) -> str:
+    base = (name or "Document").rsplit("/", 1)[-1]
+    return base if len(base) <= 42 else base[:39] + "…"
 
 
 def latest_resume_id(user_id: int) -> int | None:

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Intervia — Prepare for your next interview</title>
   <meta name="description" content="Intervia helps candidates practice realistic interviews, evaluate answers, and track progress with clear feedback.">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23172B4D'/%3E%3Crect x='8' y='9' width='16' height='3' rx='1.5' fill='%23FFFFFF'/%3E%3Crect x='8' y='15' width='11' height='3' rx='1.5' fill='%23C9D8E8'/%3E%3Crect x='8' y='21' width='7' height='3' rx='1.5' fill='%23EDF3F8'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23244B70'/%3E%3Crect x='8' y='9' width='16' height='3' rx='1.5' fill='%23FFFFFF'/%3E%3Crect x='8' y='15' width='11' height='3' rx='1.5' fill='%23C9D8E8'/%3E%3Crect x='8' y='21' width='7' height='3' rx='1.5' fill='%23EDF3F8'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -17,7 +17,7 @@
 <header class="land-nav">
   <div class="land-nav-inner">
     <a class="land-brand" href="/" aria-label="Intervia home">
-      <svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#172B4D"/><rect x="8" y="9" width="16" height="3" rx="1.5" fill="#FFFFFF"/><rect x="8" y="15" width="11" height="3" rx="1.5" fill="#C9D8E8"/><rect x="8" y="21" width="7" height="3" rx="1.5" fill="#EDF3F8"/></svg>
+      <svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#244B70"/><rect x="8" y="9" width="16" height="3" rx="1.5" fill="#FFFFFF"/><rect x="8" y="15" width="11" height="3" rx="1.5" fill="#C9D8E8"/><rect x="8" y="21" width="7" height="3" rx="1.5" fill="#EDF3F8"/></svg>
       Intervia
     </a>
     <nav class="land-links" aria-label="Sections">
@@ -28,7 +28,15 @@
       <a class="land-signin" href="{{ url_for('auth.login') }}">Sign in</a>
       <a class="btn btn-sm btn-primary" href="{{ url_for('auth.register') }}">Get started</a>
     </div>
+    <button class="land-menu-btn" id="landMenuBtn" type="button" aria-expanded="false" aria-controls="landMobileMenu" aria-label="Open menu">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+    </button>
   </div>
+  <nav class="land-mobile-menu" id="landMobileMenu" aria-label="Mobile navigation" hidden>
+    <a href="#features">Features</a>
+    <a href="#how">How it works</a>
+    <a href="{{ url_for('auth.login') }}">Sign in</a>
+  </nav>
 </header>
 
 <main>
@@ -115,5 +123,27 @@
     <span class="copy">© 2026 Intervia</span>
   </div>
 </footer>
+<script>
+(function () {
+  var btn = document.getElementById("landMenuBtn");
+  var menu = document.getElementById("landMobileMenu");
+  if (!btn || !menu) { return; }
+  function setMenu(open) {
+    menu.hidden = !open;
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+    btn.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+  }
+  btn.addEventListener("click", function () { setMenu(menu.hidden); });
+  menu.addEventListener("click", function (event) {
+    if (event.target.closest && event.target.closest("a")) { setMenu(false); }
+  });
+  document.addEventListener("click", function (event) {
+    if (!menu.hidden && !event.target.closest(".land-nav")) { setMenu(false); }
+  });
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape" && !menu.hidden) { setMenu(false); btn.focus(); }
+  });
+})();
+</script>
 </body>
 </html>

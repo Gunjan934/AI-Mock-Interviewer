@@ -13,7 +13,7 @@
   gap: var(--space-4);
   min-height: calc(100vh - 140px);
   background: var(--color-background);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-lavender-border);
   border-radius: var(--radius-lg);
   overflow: hidden;
   align-items: start;
@@ -79,7 +79,7 @@
 .cg-sidebar {
   display: flex;
   flex-direction: column;
-  background: var(--color-surface);
+  background: var(--color-lavender-soft);
   padding: var(--space-3) var(--space-4);
   min-height: calc(100vh - 140px);
 }
@@ -337,7 +337,7 @@
   padding: 10px 12px;
   border: 1px solid var(--color-danger);
   background: var(--color-danger-soft);
-  color: #274D6D;
+  color: #8E3F2F;
   border-radius: var(--radius-sm);
   font-size: 13px;
   line-height: 1.5;
@@ -406,10 +406,14 @@
 .cg-scrim { display: none; position: fixed; inset: 0; background: rgba(52, 60, 70, 0.3); z-index: 45; }
 
 @media (max-width: 768px) {
-  .cg { min-height: auto; border: none; align-items: stretch; }
-  .cg-header { padding: 12px 16px; gap: 8px; }
-  .cg-drawer-toggle { display: inline-flex; margin-right: 4px; }
+  /* The sidebar becomes a fixed drawer, so the chat takes the single column. */
+  .cg { grid-template-columns: minmax(0, 1fr); min-height: auto; border: none; align-items: stretch; }
+  .cg-header { padding: 12px 16px; gap: 8px; flex-wrap: wrap; }
+  .cg-drawer-toggle { display: inline-flex; margin-right: 4px; min-height: 44px; }
   .cg-compass { display: none; }
+  .cg-header-brand { flex: 1 1 auto; min-width: 0; }
+  .cg-title { font-size: 15px; }
+  .cg-subtitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .cg-sidebar {
     position: fixed;
     top: 0;
@@ -423,13 +427,17 @@
     box-shadow: var(--shadow-md);
     overflow-y: auto;
     min-height: 100vh;
+    min-height: 100dvh;
   }
   body.cg-drawer-open .cg-sidebar { transform: none; }
   body.cg-drawer-open .cg-scrim { display: block; }
   .cg-scrim { display: none; }
   .cg-chat { padding: var(--space-5) var(--space-4); gap: var(--space-2); }
   .cg-welcome { margin: 0; padding: var(--space-6) 0; }
+  .cg-welcome h1 { font-size: clamp(1.35rem, 1rem + 4vw, 1.6rem); }
+  .cg-bubble { max-width: 92%; }
   .cg-composer { padding: var(--space-3) var(--space-4); }
-  .cg-title { font-size: 15px; }
+  .cg-composer textarea { font-size: 16px; } /* avoids iOS zoom-on-focus */
+  .cg-starter { min-height: 44px; }
 }
 

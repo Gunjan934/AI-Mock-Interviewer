@@ -1,0 +1,66 @@
+# Intervia — AI Mock Interviewer dependencies
+# Install:  pip install -r requirements.txt
+# Pinned for reproducible installs where possible.
+
+# --- Core web stack ---------------------------------------------------------
+Flask==3.1.2
+Flask-SQLAlchemy==3.1.1
+Flask-Migrate==4.1.0            # includes Alembic (used by `flask db upgrade`)
+Flask-Login==0.6.3
+Flask-WTF==1.2.2               # CSRF protection
+python-dotenv==1.1.1           # loads .env (configuration, NVIDIA settings)
+pypdf==6.0.0                   # resume PDF text extraction
+
+# --- Database driver (MySQL is the application's primary/default database) ---
+# PyMySQL is the pure-Python MySQL driver used by SQLAlchemy. cryptography is
+# required by PyMySQL for MySQL 8's caching_sha2_password authentication.
+PyMySQL==1.1.1
+cryptography>=42,<51          # verified with 50.0.2 on Python 3.13
+
+# --- NVIDIA NIM (Phase 1-3) -------------------------------------------------
+# NOTE: No NVIDIA/OpenAI SDK is required. The NVIDIA NIM provider
+# (app/ai/providers/nvidia.py) calls the OpenAI-compatible endpoint using the
+# Python standard library (urllib) with Bearer auth from NVIDIA_API_KEY.
+
+# --- Phase 4 ML answer evaluation (offline training + runtime inference) ----
+scikit-learn>=1.4,<2.0
+pandas>=2.1,<4.0
+numpy>=1.26,<3.0
+scipy>=1.11,<2.0
+joblib>=1.3,<2.0
+
+# --- Plotting for the fresh ML evaluator ------------------------------------
+# TensorFlow is retained only because the archived ANN scripts in
+# archive/previous_evaluators/ may be inspected/re-run for reference. It is not
+# imported by the running Flask application or the active LinearSVC evaluator.
+tensorflow==2.21.0             # archived ANN reference only
+matplotlib>=3.9                # confusion-matrix artifact
+seaborn>=0.13                  # confusion-matrix heatmap
+
+# --- Phase 6 RAG (knowledge retrieval, embeddings, vector store) ------------
+# LangChain-based RAG (document loaders, text splitters, embeddings, Chroma,
+# the resume→job recommendation chain). chromadb 1.5.5+ is required by
+# langchain-chroma. sentence-transformers remains for the embedding backend.
+langchain>=0.3.30,<0.4
+langchain-core>=0.3.86,<1.0.0
+langchain-community>=0.3.31
+langchain-chroma>=0.2.6
+langchain-huggingface>=0.3.1
+langchain-text-splitters>=0.3.11
+chromadb>=1.5.5
+sentence-transformers>=6.2.0
+python-docx>=1.2.0
+docx2txt>=0.9
+
+# --- Testing (dev-only) -----------------------------------------------------
+pytest==8.4.1
+
+# --- Camera recording & OpenCV monitoring ----------------------------------
+# Backend video analysis of private interview recordings (sampled-frame face
+# detection, etc.). Headless build (no GUI); bundled FFmpeg for decoding the
+# browser MediaRecorder output (webm/mp4). Pinned to the 4.x line which still
+# ships cv2.CascadeClassifier + bundled Haar cascades (OpenCV 5.x removed it).
+opencv-python-headless==4.12.0.88
+
+# Google OIDC (Sign in with Google)
+authlib>=1.3,<2.0

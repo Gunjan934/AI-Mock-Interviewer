@@ -71,6 +71,7 @@ def analyze():
             supporting_files=supporting,
             job_title=(request.form.get("job_title") or "").strip(),
             ai_service=get_ai_service(current_app._get_current_object()),
+            use_ai=_use_ai(request),
             app=current_app,
         )
     except AnalysisError as exc:
@@ -107,6 +108,7 @@ def rerun(analysis_id: int):
             job_description_text=(request.form.get("job_description") or "").strip() or None,
             supporting_files=request.files.getlist("supporting_documents"),
             ai_service=get_ai_service(current_app._get_current_object()),
+            use_ai=_use_ai(request),
             app=current_app,
         )
     except AnalysisError as exc:
@@ -229,6 +231,11 @@ def document_file(document_id: int):
     resp.headers["Cache-Control"] = "no-store, private"
     resp.headers["X-Content-Type-Options"] = "nosniff"
     return resp
+
+
+def _use_ai(request) -> bool:
+    """AI refinement checkbox (hidden 0 + checkbox 1); defaults to on."""
+    return (request.form.get("use_ai") or "1").strip() == "1"
 
 
 def _role_for(target_role: str) -> str:

@@ -57,12 +57,26 @@
       </label>
     </div>
 
+    <div class="kg-ai-option">
+      <input type="hidden" name="use_ai" value="0">
+      <label class="kg-check">
+        <input type="checkbox" name="use_ai" value="1" checked>
+        <span>
+          <strong>Use AI refinement</strong>
+          <span class="form-text">Richer explanations from the AI model. Uncheck for the fastest report (usually a few seconds).</span>
+        </span>
+      </label>
+    </div>
+
     <div class="kg-form-actions">
       <button class="btn btn-primary btn-lg" type="submit" id="kgAnalyzeBtn">
         <span class="kg-btn-label">Analyze My Skills</span>
-        <span class="kg-btn-loading" hidden><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Analyzing your documents…</span>
+        <span class="kg-btn-loading" hidden>
+          <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+          Analyzing your documents… <span class="kg-elapsed" aria-hidden="true">0s</span>
+        </span>
       </button>
-      <span class="form-text">Analysis runs in one pass: extraction → chunking → embeddings → retrieval → gap report.</span>
+      <span class="form-text">Typical time: 10–40 seconds. Extraction → chunking → embeddings → retrieval → gap report.</span>
     </div>
   </form>
 
