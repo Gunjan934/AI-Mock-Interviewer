@@ -46,10 +46,24 @@ def _engine_options(database_uri: str) -> dict:
     MySQL closes idle connections. ``pool_pre_ping`` checks a connection
     before using it, and ``pool_recycle`` replaces connections older than
     280 seconds. Other dialects (only the isolated test fixture) get none.
+
+    When ``DATABASE_SSL_CA`` points at a CA bundle, MySQL connections use TLS
+    (many managed MySQL providers require it).
     """
     if database_uri.startswith("mysql"):
-        return {"pool_pre_ping": True, "pool_recycle": 280}
+        options = {"pool_pre_ping": True, "pool_recycle": 280}
+        ssl_ca = (os.environ.get("DATABASE_SSL_CA") or "").strip()
+        if ssl_ca:
+            options["connect_args"] = {"ssl": {"ca": ssl_ca}}
+        return options
     return {}
+
+
+def _env_bool(name: str, default: bool = False) -> bool:
+    raw = os.environ.get(name)
+    if raw is None or str(raw).strip() == "":
+        return default
+    return str(raw).strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _env_float(name: str, default: float) -> float:
@@ -69,6 +83,15 @@ def _env_int(name: str, default: int) -> int:
 
 
 class Config:
+    # --- Environment / production flags --------------------------------------
+    # APP_ENV=production enables stricter configuration checks. Local
+    # development keeps the permissive defaults.
+    APP_ENV = (os.environ.get("APP_ENV") or "development").strip().lower()
+    IS_PRODUCTION = APP_ENV == "production"
+    DEBUG = False
+    TESTING = False
+    LOG_LEVEL = (os.environ.get("LOG_LEVEL") or "INFO").strip().upper()
+
     SECRET_KEY = os.environ.get("SECRET_KEY", "dev-secret-key-change-me")
     SQLALCHEMY_DATABASE_URI = _resolve_database_uri()
     SQLALCHEMY_ENGINE_OPTIONS = _engine_options(SQLALCHEMY_DATABASE_URI)
@@ -78,6 +101,18 @@ class Config:
     )
     MAX_CONTENT_LENGTH = _env_int("MAX_CONTENT_LENGTH_MB", 5) * 1024 * 1024
     ALLOWED_RESUME_EXTENSIONS = {"pdf"}
+
+    # --- Sessions / cookies --------------------------------------------------
+    # `SESSION_COOKIE_SECURE` is off locally (plain HTTP) and must be set to 1
+    # on Render (HTTPS). SameSite=Lax keeps normal form flows working while
+    # blocking cross-site POSTs (CSRF tokens are the primary defense).
+    SESSION_COOKIE_HTTPONLY = True
+    SESSION_COOKIE_SAMESITE = (os.environ.get("SESSION_COOKIE_SAMESITE") or "Lax").strip()
+    SESSION_COOKIE_SECURE = _env_bool("SESSION_COOKIE_SECURE", False)
+    REMEMBER_COOKIE_HTTPONLY = True
+    REMEMBER_COOKIE_SAMESITE = SESSION_COOKIE_SAMESITE
+    REMEMBER_COOKIE_SECURE = SESSION_COOKIE_SECURE
+    PREFERRED_URL_SCHEME = (os.environ.get("PREFERRED_URL_SCHEME") or "http").strip()
 
     # --- Camera recording & monitoring (webcam interview recordings) ---------
     # Private storage OUTSIDE static/. Recordings are never served publicly;

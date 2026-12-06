@@ -8,6 +8,7 @@ instance/
 .pytest_cache/
 .ipynb_checkpoints/
 *.db
+*.db.bak*
 *.sqlite*
 
 # Phase 4 ML (keep dataset/artifact handling explicit and documented)

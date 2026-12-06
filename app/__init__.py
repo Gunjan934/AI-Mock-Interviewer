@@ -6,11 +6,38 @@ from dotenv import load_dotenv
 from flask import Flask, jsonify, redirect, render_template, request, url_for
 from flask_wtf.csrf import CSRFError
 from sqlalchemy import text
+from werkzeug.middleware.proxy_fix import ProxyFix
 
-from app.config import Config, is_migration_command
+from app.config import DEFAULT_DATABASE_URL, Config, is_migration_command
 from app.extensions import csrf, db, login_manager, migrate, oauth
 
 load_dotenv()
+
+_DEV_SECRET_KEY = "dev-secret-key-change-me"
+
+
+def _configure_logging(flask_app: Flask) -> None:
+    """Log to stdout/stderr so Render captures application logs."""
+    level = (flask_app.config.get("LOG_LEVEL") or "INFO").upper()
+    if not logging.getLogger().handlers:
+        logging.basicConfig(
+            level=level,
+            format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+        )
+    flask_app.logger.setLevel(level)
+
+
+def _check_production_config(flask_app: Flask) -> None:
+    """Fail fast on unsafe production settings (never on local development)."""
+    if not flask_app.config.get("IS_PRODUCTION"):
+        return
+    secret = (flask_app.config.get("SECRET_KEY") or "").strip()
+    if not secret or secret == _DEV_SECRET_KEY:
+        raise RuntimeError(
+            "SECRET_KEY must be set to a strong random value when APP_ENV=production."
+        )
+    if flask_app.config.get("SQLALCHEMY_DATABASE_URI") == DEFAULT_DATABASE_URL:
+        raise RuntimeError("DATABASE_URL must be set when APP_ENV=production.")
 
 
 def _check_database_connection(flask_app: Flask) -> None:
@@ -72,8 +99,14 @@ def _register_google_oauth(flask_app) -> None:
 def create_app(config_class=Config) -> Flask:
     flask_app = Flask(__name__)
     flask_app.config.from_object(config_class)
+    # Render (like most PaaS) terminates TLS and proxies requests. Trust one
+    # proxy hop so url_for(_external=True), OAuth redirect URIs and secure
+    # cookies see the real https scheme/host. No effect locally.
+    flask_app.wsgi_app = ProxyFix(flask_app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+    _configure_logging(flask_app)
     _env_base = os.path.abspath(os.path.dirname(__file__) + "/..")
     load_dotenv(os.path.join(_env_base, ".env"), override=False)
+    _check_production_config(flask_app)
     _gid = (os.environ.get("GOOGLE_CLIENT_ID") or flask_app.config.get("GOOGLE_CLIENT_ID") or "").strip()
     _gsec = (os.environ.get("GOOGLE_CLIENT_SECRET") or flask_app.config.get("GOOGLE_CLIENT_SECRET") or "").strip()
     flask_app.config["GOOGLE_CLIENT_ID"] = _gid
