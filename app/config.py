@@ -5,7 +5,9 @@ from DATABASE_URL in .env. There is deliberately no SQLite fallback for the
 running application; SQLite only exists as a preserved backup of old data and
 as an isolated in-memory fixture in the test suite.
 """
+import logging
 import os
+from urllib.parse import parse_qsl, urlencode
 
 from dotenv import load_dotenv
 
@@ -32,12 +34,50 @@ def is_migration_command() -> bool:
                for arg in sys.argv[1:])
 
 
+def is_ssl_mode_param(name: str) -> bool:
+    """True for ``ssl-mode``/``ssl_mode``/``sslMode``-style parameter names."""
+    return name.lower().replace("-", "").replace("_", "") == "sslmode"
+
+
+def strip_ssl_mode_query_params(database_uri: str) -> str:
+    """Remove unsupported ``ssl-mode``-family query params from a database URL.
+
+    Aiven-style connection strings often end with ``?ssl-mode=REQUIRED``.
+    ``ssl-mode`` is a JDBC/MySQL-Connector option, not a PyMySQL argument:
+    SQLAlchemy forwards URL query keys verbatim to ``pymysql.connect()``,
+    which fails with ``Connection.__init__() got an unexpected keyword
+    argument 'ssl-mode'``. TLS verification here is configured via
+    ``MYSQL_SSL_CA`` (``connect_args={"ssl": {"ca": ...}}``) instead, so
+    dropping the param does not weaken verification. Only the query string
+    is edited — scheme/host/port/database/userinfo (including any
+    URL-encoded password) are preserved exactly as supplied. Removed
+    parameter *names* (never values or credentials) are logged.
+    """
+    if not database_uri or "?" not in database_uri:
+        return database_uri
+    base, _, query = database_uri.partition("?")
+    if not query:
+        return database_uri
+    pairs = parse_qsl(query, keep_blank_values=True)
+    removed = [key for key, _ in pairs if is_ssl_mode_param(key)]
+    if not removed:
+        return database_uri
+    kept = [(key, value) for key, value in pairs if not is_ssl_mode_param(key)]
+    logging.getLogger(__name__).warning(
+        "Removed unsupported PyMySQL database URL parameter(s) %s; "
+        "TLS certificate verification is configured via MYSQL_SSL_CA instead.",
+        ", ".join(sorted(set(removed))),
+    )
+    return f"{base}?{urlencode(kept)}" if kept else base
+
+
 def _resolve_database_uri() -> str:
     """Return the MySQL URL from .env, or the documented MySQL template.
 
     No SQLite path is constructed anywhere in the running application.
     """
-    return (os.environ.get("DATABASE_URL") or "").strip() or DEFAULT_DATABASE_URL
+    raw = (os.environ.get("DATABASE_URL") or "").strip() or DEFAULT_DATABASE_URL
+    return strip_ssl_mode_query_params(raw)
 
 
 def resolve_mysql_ssl_ca() -> str:

@@ -12,8 +12,10 @@ from app.config import (
     DEFAULT_DATABASE_URL,
     Config,
     is_migration_command,
+    is_ssl_mode_param,
     require_mysql_ssl_ca,
     resolve_mysql_ssl_ca,
+    strip_ssl_mode_query_params,
 )
 from app.extensions import csrf, db, login_manager, migrate, oauth
 
@@ -57,8 +59,10 @@ def _apply_mysql_ssl_config(flask_app: Flask) -> None:
     preserved and the (shared) Config-class dicts are never mutated. With
     PyMySQL 1.1.1 that dict builds an SSL context using that CA with
     ``CERT_REQUIRED`` verification and hostname checking, so the server
-    certificate is verified. ``ssl-mode`` is *not* a PyMySQL argument and
-    is never used.
+    certificate is verified. ``ssl-mode`` is *not* a PyMySQL argument, so
+    any ``ssl-mode``-family URL query param or ``connect_args`` key inherited
+    from the environment/config is stripped here (TLS still happens via the
+    CA above); host/port/database from the URL are never rewritten.
 
     No-ops when the variable is unset (local development keeps its
     existing behaviour) and for non-MySQL URIs (isolated test fixtures),
@@ -67,19 +71,32 @@ def _apply_mysql_ssl_config(flask_app: Flask) -> None:
     configured for MySQL but the file is missing, instead of silently
     connecting without SSL. Credentials are never logged here.
     """
-    uri = str(flask_app.config.get("SQLALCHEMY_DATABASE_URI") or "")
+    # Strip any ssl-mode-family URL query param (e.g. copied from an Aiven
+    # connection string) before SQLAlchemy can forward it to PyMySQL.
+    # Host/port/database/userinfo in the URL are left untouched.
+    uri = strip_ssl_mode_query_params(
+        str(flask_app.config.get("SQLALCHEMY_DATABASE_URI") or "")
+    )
+    flask_app.config["SQLALCHEMY_DATABASE_URI"] = uri
     options = dict(flask_app.config.get("SQLALCHEMY_ENGINE_OPTIONS") or {})
     connect_args = dict(options.get("connect_args") or {})
+    for key in list(connect_args):
+        if is_ssl_mode_param(key):
+            connect_args.pop(key, None)
 
     if not uri.startswith("mysql"):
         if "ssl" in connect_args:
             connect_args.pop("ssl", None)
-            options["connect_args"] = connect_args
-            flask_app.config["SQLALCHEMY_ENGINE_OPTIONS"] = options
+        options["connect_args"] = connect_args
+        flask_app.config["SQLALCHEMY_ENGINE_OPTIONS"] = options
         return
 
     ca_path = resolve_mysql_ssl_ca()
     if not ca_path:
+        # Local development: keep existing behaviour, minus any invalid
+        # ssl-mode connect arg stripped above.
+        options["connect_args"] = connect_args
+        flask_app.config["SQLALCHEMY_ENGINE_OPTIONS"] = options
         return
     require_mysql_ssl_ca(ca_path)
     ssl_config = (
@@ -109,10 +126,15 @@ def _check_database_connection(flask_app: Flask) -> None:
     except Exception as exc:
         raise RuntimeError(
             "Database connection failed. MySQL is the application's database. "
-            "Set DATABASE_URL in .env to "
-            "mysql+pymysql://<user>:<password>@<host>:3306/intervia?charset=utf8mb4, "
-            "make sure MySQL is running and reachable, create the 'intervia' "
-            "database, then run 'python -m flask --app run db upgrade'. "
+            "Set DATABASE_URL to "
+            "mysql+pymysql://<user>:<url-encoded-password>@<your-mysql-host>"
+            ":<your-mysql-port>/<your-database>?charset=utf8mb4 (use the "
+            "host, port and database supplied by your MySQL provider, and "
+            "do not add an 'ssl-mode' query parameter — on Render/Aiven, "
+            "TLS certificate verification is configured separately via "
+            "MYSQL_SSL_CA=/etc/secrets/ca.pem), make sure that database is "
+            "reachable, create the database if needed, then run "
+            "'python -m flask --app run db upgrade'. "
             f"Original error: {exc}"
         ) from exc
 
