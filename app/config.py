@@ -7,16 +7,6 @@ as an isolated in-memory fixture in the test suite.
 """
 import os
 
-
-ca_path = os.getenv("MYSQL_SSL_CA")
-
-app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
-    "connect_args": {
-        "ssl": {
-            "ca": ca_path
-        }
-    }
-}
 from dotenv import load_dotenv
 
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -50,6 +40,37 @@ def _resolve_database_uri() -> str:
     return (os.environ.get("DATABASE_URL") or "").strip() or DEFAULT_DATABASE_URL
 
 
+def resolve_mysql_ssl_ca() -> str:
+    """Return the MySQL CA certificate path from the environment, or "".
+
+    ``MYSQL_SSL_CA`` is the name configured on Render (the Aiven CA uploaded
+    as a Secret File, mounted at ``/etc/secrets/ca.pem``).
+    ``DATABASE_SSL_CA`` is kept as a legacy alias so existing deployments
+    do not break.
+    """
+    return (
+        os.environ.get("MYSQL_SSL_CA") or os.environ.get("DATABASE_SSL_CA") or ""
+    ).strip()
+
+
+def require_mysql_ssl_ca(ca_path: str) -> str:
+    """Return ``ca_path`` if the certificate file exists, else raise clearly.
+
+    Used by the application factory before the SQLAlchemy engine is created:
+    when a CA path was explicitly configured, the app must not silently fall
+    back to a connection without certificate verification.
+    """
+    if not os.path.isfile(ca_path):
+        raise RuntimeError(
+            f"MySQL SSL CA certificate not found at '{ca_path}'. "
+            "MYSQL_SSL_CA/DATABASE_SSL_CA is set, so the app refuses to "
+            "connect without certificate verification. On Render, add the "
+            "Aiven CA certificate as a Secret File (e.g. ca.pem, mounted at "
+            "/etc/secrets/ca.pem) and set MYSQL_SSL_CA to that path."
+        )
+    return ca_path
+
+
 def _engine_options(database_uri: str) -> dict:
     """Return simple SQLAlchemy connection-pool options.
 
@@ -57,12 +78,16 @@ def _engine_options(database_uri: str) -> dict:
     before using it, and ``pool_recycle`` replaces connections older than
     280 seconds. Other dialects (only the isolated test fixture) get none.
 
-    When ``DATABASE_SSL_CA`` points at a CA bundle, MySQL connections use TLS
-    (many managed MySQL providers require it).
+    When ``MYSQL_SSL_CA`` (legacy alias ``DATABASE_SSL_CA``) points at a CA
+    bundle, MySQL connections use TLS (managed MySQL providers such as
+    Aiven require it). With PyMySQL, ``{"ssl": {"ca": <path>}}`` is the
+    supported ``connect_args`` form. The file's existence is validated by
+    the application factory against the *actual* app URI, just before
+    ``db.init_app()`` creates the engine.
     """
     if database_uri.startswith("mysql"):
         options = {"pool_pre_ping": True, "pool_recycle": 280}
-        ssl_ca = (os.environ.get("DATABASE_SSL_CA") or "").strip()
+        ssl_ca = resolve_mysql_ssl_ca()
         if ssl_ca:
             options["connect_args"] = {"ssl": {"ca": ssl_ca}}
         return options

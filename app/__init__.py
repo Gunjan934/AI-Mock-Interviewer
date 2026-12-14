@@ -8,7 +8,13 @@ from flask_wtf.csrf import CSRFError
 from sqlalchemy import text
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from app.config import DEFAULT_DATABASE_URL, Config, is_migration_command
+from app.config import (
+    DEFAULT_DATABASE_URL,
+    Config,
+    is_migration_command,
+    require_mysql_ssl_ca,
+    resolve_mysql_ssl_ca,
+)
 from app.extensions import csrf, db, login_manager, migrate, oauth
 
 load_dotenv()
@@ -38,6 +44,53 @@ def _check_production_config(flask_app: Flask) -> None:
         )
     if flask_app.config.get("SQLALCHEMY_DATABASE_URI") == DEFAULT_DATABASE_URL:
         raise RuntimeError("DATABASE_URL must be set when APP_ENV=production.")
+
+
+def _apply_mysql_ssl_config(flask_app: Flask) -> None:
+    """Merge the MySQL CA (SSL) config before ``db.init_app()`` creates the engine.
+
+    Reads ``MYSQL_SSL_CA`` (legacy alias ``DATABASE_SSL_CA``) from the
+    environment — on Render this is ``/etc/secrets/ca.pem``, the Aiven CA
+    certificate uploaded as a Secret File — and merges
+    ``connect_args={"ssl": {"ca": <path>}}`` into the existing
+    ``SQLALCHEMY_ENGINE_OPTIONS``. Existing pool/connect settings are
+    preserved and the (shared) Config-class dicts are never mutated. With
+    PyMySQL 1.1.1 that dict builds an SSL context using that CA with
+    ``CERT_REQUIRED`` verification and hostname checking, so the server
+    certificate is verified. ``ssl-mode`` is *not* a PyMySQL argument and
+    is never used.
+
+    No-ops when the variable is unset (local development keeps its
+    existing behaviour) and for non-MySQL URIs (isolated test fixtures),
+    where any inherited PyMySQL-only ``ssl`` connect arg is stripped so
+    SQLite never receives it. Raises ``RuntimeError`` when a CA path is
+    configured for MySQL but the file is missing, instead of silently
+    connecting without SSL. Credentials are never logged here.
+    """
+    uri = str(flask_app.config.get("SQLALCHEMY_DATABASE_URI") or "")
+    options = dict(flask_app.config.get("SQLALCHEMY_ENGINE_OPTIONS") or {})
+    connect_args = dict(options.get("connect_args") or {})
+
+    if not uri.startswith("mysql"):
+        if "ssl" in connect_args:
+            connect_args.pop("ssl", None)
+            options["connect_args"] = connect_args
+            flask_app.config["SQLALCHEMY_ENGINE_OPTIONS"] = options
+        return
+
+    ca_path = resolve_mysql_ssl_ca()
+    if not ca_path:
+        return
+    require_mysql_ssl_ca(ca_path)
+    ssl_config = (
+        dict(connect_args.get("ssl"))
+        if isinstance(connect_args.get("ssl"), dict)
+        else {}
+    )
+    ssl_config["ca"] = ca_path
+    connect_args["ssl"] = ssl_config
+    options["connect_args"] = connect_args
+    flask_app.config["SQLALCHEMY_ENGINE_OPTIONS"] = options
 
 
 def _check_database_connection(flask_app: Flask) -> None:
@@ -125,6 +178,9 @@ def create_app(config_class=Config) -> Flask:
     except Exception:
         pass
 
+    # MySQL-over-TLS (Aiven CA via MYSQL_SSL_CA) must be in the config
+    # before db.init_app() creates the SQLAlchemy engine.
+    _apply_mysql_ssl_config(flask_app)
     db.init_app(flask_app)
     migrate.init_app(flask_app, db)
     login_manager.init_app(flask_app)
