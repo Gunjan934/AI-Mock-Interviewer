@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Flat interview illustration backdrop with chat bubbles and a document">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#EFEAF8"/>
+      <stop offset="0.55" stop-color="#F3EFE6"/>
+      <stop offset="1" stop-color="#FBF7EE"/>
+    </linearGradient>
+  </defs>
+
+  <!-- slight lavender to warm cream backdrop -->
+  <rect x="0" y="0" width="1920" height="1080" fill="url(#bg)"/>
+
+  <!-- soft blobs (calm negative space behind heading and card) -->
+  <ellipse cx="1030" cy="570" rx="650" ry="425" fill="#D8E6E0" opacity="0.75" transform="rotate(-8 1030 570)"/>
+  <ellipse cx="1260" cy="410" rx="470" ry="315" fill="#E1D8F3" opacity="0.65" transform="rotate(10 1260 410)"/>
+  <ellipse cx="420" cy="300" rx="260" ry="190" fill="#FFFFFF" opacity="0.45"/>
+
+  <!-- decorative circles -->
+  <circle cx="240" cy="165" r="66" fill="#FFFFFF" opacity="0.5"/>
+  <circle cx="1750" cy="175" r="44" fill="#FFFFFF" opacity="0.55"/>
+  <circle cx="255" cy="905" r="105" fill="#FFFFFF" opacity="0.35"/>
+  <circle cx="1690" cy="885" r="70" fill="#FFFFFF" opacity="0.4"/>
+  <circle cx="560" cy="140" r="12" fill="#B9A8E4"/>
+  <circle cx="620" cy="140" r="12" fill="#B9A8E4" opacity="0.7"/>
+  <circle cx="680" cy="140" r="12" fill="#B9A8E4" opacity="0.45"/>
+  <circle cx="1480" cy="960" r="10" fill="#9FC4B8"/>
+  <circle cx="1545" cy="960" r="10" fill="#9FC4B8" opacity="0.7"/>
+  <circle cx="1610" cy="960" r="10" fill="#9FC4B8" opacity="0.45"/>
+
+  <!-- blue chat bubble with question mark (top, above heading/card) -->
+  <g transform="translate(715,105)">
+    <rect x="0" y="0" width="195" height="118" rx="30" fill="#7286E8"/>
+    <polygon points="46,112 46,164 96,112" fill="#7286E8"/>
+    <text x="98" y="84" font-family="Arial, sans-serif" font-size="68" font-weight="bold" fill="#FFFFFF" text-anchor="middle">?</text>
+  </g>
+
+  <!-- green chat bubble -->
+  <g transform="translate(1085,85)">
+    <rect x="0" y="0" width="215" height="108" rx="28" fill="#43B581"/>
+    <polygon points="150,102 150,150 104,102" fill="#43B581"/>
+    <circle cx="58" cy="54" r="12" fill="#FFFFFF"/>
+    <circle cx="108" cy="54" r="12" fill="#FFFFFF"/>
+    <circle cx="158" cy="54" r="12" fill="#FFFFFF"/>
+  </g>
+
+  <!-- coral chat bubble -->
+  <g transform="translate(1295,215)">
+    <rect x="0" y="0" width="190" height="96" rx="26" fill="#F2786B"/>
+    <polygon points="42,90 42,134 88,90" fill="#F2786B"/>
+    <circle cx="52" cy="48" r="11" fill="#FFFFFF"/>
+    <circle cx="98" cy="48" r="11" fill="#FFFFFF"/>
+    <circle cx="144" cy="48" r="11" fill="#FFFFFF"/>
+  </g>
+
+  <!-- check badge (top right, above card) -->
+  <circle cx="1565" cy="295" r="45" fill="#347DB5"/>
+  <path d="M1542 297 l17 17 l33 -36" fill="none" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- sparkles -->
+  <path d="M430 225 l7 18 l18 7 l-18 7 l-7 18 l-7 -18 l-18 -7 l18 -7 Z" fill="#C9BEE8"/>
+  <path d="M1645 545 l6 15 l15 6 l-15 6 l-6 15 l-6 -15 l-15 -6 l15 -6 Z" fill="#9FC4B8"/>
+
+  <!-- document motif in the gap between heading buttons and card -->
+  <g transform="translate(832,618) rotate(-4 120 150)">
+    <rect x="0" y="0" width="240" height="302" rx="20" fill="#FFFFFF" opacity="0.94" stroke="#DCD8EE" stroke-width="3"/>
+    <rect x="28" y="30" width="128" height="17" rx="8" fill="#E3DCF2"/>
+    <circle cx="196" cy="38" r="15" fill="#F5C97B"/>
+    <rect x="28" y="82" width="184" height="13" rx="6" fill="#DBD3E8"/>
+    <rect x="28" y="110" width="160" height="13" rx="6" fill="#DBD3E8"/>
+    <rect x="28" y="138" width="184" height="13" rx="6" fill="#DBD3E8"/>
+    <rect x="28" y="166" width="138" height="13" rx="6" fill="#DBD3E8"/>
+    <rect x="28" y="204" width="184" height="13" rx="6" fill="#D5E8DD"/>
+    <rect x="28" y="232" width="150" height="13" rx="6" fill="#D5E8DD"/>
+    <circle cx="196" cy="258" r="24" fill="#43B581"/>
+    <path d="M184 259 l9 9 l17 -19" fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- soft leaves, bottom left -->
+  <path d="M105 1080 C75 965 135 875 215 845 C205 955 175 1035 105 1080 Z" fill="#86B8AD" opacity="0.75"/>
+  <path d="M185 1080 C170 990 215 915 285 895 C270 985 240 1045 185 1080 Z" fill="#A8CBC0" opacity="0.75"/>
+</svg>

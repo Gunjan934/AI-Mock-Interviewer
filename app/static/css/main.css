@@ -51,6 +51,10 @@
   --text-muted: #7C838B;
   --border-color: #E7DED4;
   --soft-sand: #E9DED1;
+  /* Sidebar surface: beige page background gently merged with lavender
+     (not pure lavender) so it complements the other pages. ~#F1EDF0 */
+  --sidebar-bg: #F1EDF0;
+  --sidebar-bg: color-mix(in srgb, var(--background) 55%, var(--primary-lavender) 45%);
   --muted-nude: #D8C5B5;
   --success-green: #78845B;
   --success-green-dark: #5E6A47;
@@ -276,18 +280,18 @@ a:focus:not(:focus-visible) { outline: none; }
 /* ---- App shell ----------------------------------------------------------- */
 .shell { display: flex; min-height: 100vh; align-items: stretch; }
 
-/* Sidebar - light lavender surface + deep blue active */
+/* Sidebar - beige/lavender blended surface + deep blue active */
 .sidebar {
   width: var(--sidebar-width);
   flex-shrink: 0;
-  background: var(--primary-lavender);
+  background: var(--sidebar-bg);
   color: var(--color-text);
   display: flex;
   flex-direction: column;
   position: sticky;
   top: 0;
   height: 100vh;
-  border-right: 1px solid var(--lavender-border);
+  border-right: 1px solid var(--border-color);
   z-index: 50;
 }
 .brand {
@@ -324,7 +328,7 @@ a:focus:not(:focus-visible) { outline: none; }
 .sidebar-foot {
   margin-top: auto;
   padding: var(--space-3);
-  border-top: 1px solid var(--lavender-border);
+  border-top: 1px solid var(--border-color);
   font-size: 0.82rem; color: var(--color-text-secondary);
 }
 .sidebar-user { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2); border-radius: var(--radius-md); min-width: 0; }

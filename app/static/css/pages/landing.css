@@ -471,3 +471,122 @@ html { scroll-behavior: smooth; }
 /* Footer */
 .land-footer { border-top-color: var(--lavender-border); }
 .land-footer-inner .copy { color: var(--text-secondary); }
+
+/* ============================================================================
+   Custom hero illustration — full-screen landing hero (authoritative)
+   Asset: app/static/images/hero-interview-illustration.svg (1920x1080
+   flat interview illustration designed for this layout: calm lavender/
+   cream negative space behind the heading and card, with chat-bubble,
+   document and check motifs in the top/gap/bottom zones — so no focal
+   subject sits behind the card. Referenced in landing.html via preload
+   + inline background-image.)
+   The section is full-bleed (100% width x 100vh/100dvh), slight lavender
+   fallback (#EAE8F5), picture FULL-SCREEN (`cover`, edge-to-edge).
+   Content stays in a centred 1160px measure via padding-inline so the
+   heading/CTAs/card align with .land-nav-inner and .land-section below.
+   This block intentionally supersedes the earlier hero layers above.
+   ========================================================================== */
+.land-hero.land-hero-photo {
+  position: relative !important;
+  inline-size: 100% !important;
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  min-height: 100vh !important;
+  min-height: 100dvh !important;
+  max-height: none !important;
+  overflow: visible !important;
+  /* slight lavender fills the full-screen hero around the picture */
+  background-color: var(--primary-lavender, #EAE8F5) !important;
+  /* full-screen: picture covers the entire hero edge-to-edge */
+  background-size: cover !important;
+  background-position: center !important;
+  background-repeat: no-repeat !important;
+  padding: calc(5rem + 1.5rem) max(1.5rem, calc((100% - 1160px) / 2)) 3.5rem !important;
+  align-items: center;
+}
+/* Subtle transparent overlay for text contrast only; the image itself
+   stays fully opaque and clearly visible. */
+.land-hero.land-hero-photo::before {
+  content: "" !important;
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(to right,
+    rgba(246, 241, 234, 0.52) 0%,
+    rgba(246, 241, 234, 0.30) 34%,
+    rgba(246, 241, 234, 0.06) 60%,
+    rgba(246, 241, 234, 0) 80%) !important;
+  background: linear-gradient(to right in oklab,
+    rgba(246, 241, 234, 0.52) 0%,
+    rgba(246, 241, 234, 0.30) 34%,
+    rgba(246, 241, 234, 0.06) 60%,
+    rgba(246, 241, 234, 0) 80%) !important;
+}
+.land-hero.land-hero-photo > * { position: relative; z-index: 1; }
+
+/* Short viewports: never clip hero content — grow past 100vh instead,
+   the background still covers the whole (taller) section edge-to-edge. */
+@media (max-height: 640px) and (min-width: 901px) {
+  .land-hero.land-hero-photo {
+    height: auto !important;
+    min-height: 100vh !important;
+    min-height: 100dvh !important;
+  }
+}
+
+/* Tablet / mobile: stacked layout grows beyond one viewport if needed;
+   illustration stays full-screen (cover, centred — its motifs are
+   centred in the artwork, so they survive portrait cropping). */
+@media (max-width: 900px) {
+  .land-hero.land-hero-photo {
+    height: auto !important;
+    min-height: 100vh !important;
+    min-height: 100dvh !important;
+    background-size: cover !important;
+    background-position: center !important;
+    padding: calc(4.5rem + 1.2rem) 1.2rem 2.8rem !important;
+  }
+  .land-hero.land-hero-photo::before {
+    background: linear-gradient(to bottom,
+      rgba(246, 241, 234, 0.58) 0%,
+      rgba(246, 241, 234, 0.42) 45%,
+      rgba(246, 241, 234, 0.26) 100%) !important;
+    background: linear-gradient(to bottom in oklab,
+      rgba(246, 241, 234, 0.58) 0%,
+      rgba(246, 241, 234, 0.42) 45%,
+      rgba(246, 241, 234, 0.26) 100%) !important;
+  }
+}
+@media (max-width: 480px) {
+  .land-hero.land-hero-photo {
+    padding: calc(4.2rem + 1rem) 1rem 2.4rem !important;
+  }
+}
+
+/* Desktop: artwork is centred — its motifs sit in the top/gap/bottom
+   zones, so the heading and card sit over calm negative space and
+   nothing important is covered. Centred full-screen cover. */
+@media (min-width: 901px) {
+  .land-hero.land-hero-photo {
+    background-position: center !important;
+  }
+}
+
+/* Header: warm beige matching the page background below the hero
+   (#F6F1EA), so the fixed header blends seamlessly into the page while
+   scrolling. Slightly translucent with blur over the hero illustration;
+   navy nav text keeps strong contrast on the beige. */
+.land-nav {
+  background: rgba(246, 241, 234, 0.90) !important;
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
+  backdrop-filter: blur(10px) saturate(140%);
+  border-bottom: none !important;
+}
+@media (max-width: 720px) {
+  .land-nav { background: rgba(246, 241, 234, 0.96) !important; }
+  .land-mobile-menu { background: rgba(246, 241, 234, 0.97) !important; }
+}

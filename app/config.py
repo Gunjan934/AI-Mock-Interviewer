@@ -7,6 +7,16 @@ as an isolated in-memory fixture in the test suite.
 """
 import os
 
+
+ca_path = os.getenv("MYSQL_SSL_CA")
+
+app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
+    "connect_args": {
+        "ssl": {
+            "ca": ca_path
+        }
+    }
+}
 from dotenv import load_dotenv
 
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
